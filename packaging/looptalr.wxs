@@ -3,7 +3,7 @@
   <Package
     Name="LoopTalr"
     Manufacturer="LoopTalr"
-    Version="0.4.0"
+    Version="1.0.0"
     UpgradeCode="9f432c8e-52f8-4f8b-9f1f-23e8f19c91a1"
     Scope="perUser">
 
