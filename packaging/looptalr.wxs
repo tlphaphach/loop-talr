@@ -11,10 +11,12 @@
     <MediaTemplate EmbedCab="yes" />
 
     <StandardDirectory Id="LocalAppDataFolder">
-      <Directory Id="INSTALLFOLDER" Name="LoopTalr">
-        <Files Include="$(var.SourceDir)\**" />
-      </Directory>
+      <Directory Id="INSTALLFOLDER" Name="LoopTalr" />
     </StandardDirectory>
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.SourceDir)\**" />
+    </ComponentGroup>
 
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="ApplicationProgramsFolder" Name="LoopTalr" />
@@ -32,6 +34,7 @@
     </Component>
 
     <Feature Id="MainFeature" Title="LoopTalr" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
       <ComponentRef Id="StartMenuShortcutComponent" />
     </Feature>
   </Package>
