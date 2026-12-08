@@ -28,10 +28,16 @@
 
 | Platform | Format | File | Notes |
 | --- | --- | --- | --- |
-| **macOS** (Apple Silicon) | Disk Image | `LoopTalr-vX.Y.Z-macos-arm64.dmg` | Drag `LoopTalr.app` to `Applications` |
+| **macOS** (Apple Silicon) | Disk Image | `LoopTalr-vX.Y.Z-macos-arm64.dmg` | Drag `LoopTalr.app` to `Applications` (see macOS first-launch note below) |
 | **Windows** (x64) | Portable Archive | `LoopTalr-vX.Y.Z-windows-x64-portable.zip` | Unzip and run `LoopTalr.exe` (no install) |
 | **Windows** (x64) | Per-User Installer | `LoopTalr-vX.Y.Z-windows-x64.msi` | Installs to `%LOCALAPPDATA%\LoopTalr` + Start Menu shortcut |
 | **All** | Checksums | `SHA256SUMS.txt` | SHA-256 verification manifest |
+
+**macOS First Launch (Unsigned Free Build):**
+Because LoopTalr is 100% free & open-source (no paid Apple Developer ID certificate), macOS Gatekeeper may show `"LoopTalr.app" is damaged and can't be opened` after a browser download. Drag `LoopTalr.app` to `Applications`, then run once in Terminal:
+```bash
+xattr -cr /Applications/LoopTalr.app
+```
 
 **Verify download integrity:**
 ```bash

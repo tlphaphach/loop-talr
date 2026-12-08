@@ -60,6 +60,11 @@ LoopTalr includes a `PyInstaller (--windowed)` + `pywebview` desktop wrapper (`p
   bash packaging/build_macos_dmg.sh
   ```
 
+> **macOS First-Launch Note (Unsigned Free Build)**: Because LoopTalr is 100% free and open-source without a paid Apple Developer ID certificate, macOS may show `"LoopTalr.app" is damaged and can't be opened` after downloading from a browser. After dragging `LoopTalr.app` to `Applications`, run once in Terminal:
+> ```bash
+> xattr -cr /Applications/LoopTalr.app
+> ```
+
 ---
 
 ## Verification & Walkthrough

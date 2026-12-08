@@ -109,6 +109,11 @@ pip install -e ".[packaging]"
 ```
 On macOS, run `bash packaging/build_macos_dmg.sh` to produce `dist/LoopTalr-macos.dmg`.
 
+> **macOS First-Launch Note (Unsigned Free Build)**: Because LoopTalr is 100% free and open-source without a paid Apple Developer ID certificate, macOS may display `"LoopTalr.app" is damaged and can't be opened` after downloading from a browser. After dragging `LoopTalr.app` to `Applications`, run once in Terminal:
+> ```bash
+> xattr -cr /Applications/LoopTalr.app
+> ```
+
 ---
 
 ## Feature Roadmap

@@ -190,3 +190,23 @@ def test_desktop_app_icons_and_packaging_specs() -> None:
     wxs_text = (root / "packaging" / "looptalr.wxs").read_text(encoding="utf-8")
     assert "LoopTalrIcon.ico" in wxs_text
     assert "ARPPRODUCTICON" in wxs_text
+
+
+def test_macos_packaging_spec_and_dmg_script() -> None:
+    root = Path(__file__).resolve().parent.parent
+    spec_text = (root / "packaging" / "looptalr.spec").read_text(encoding="utf-8")
+    assert "IS_DARWIN" in spec_text
+    assert "upx=not IS_DARWIN" in spec_text
+    assert "webview.platforms.cocoa" in spec_text
+    assert "NSPrincipalClass" in spec_text
+
+    dmg_bytes = (root / "packaging" / "build_macos_dmg.sh").read_bytes()
+    assert b"\r\n" not in dmg_bytes
+    dmg_text = dmg_bytes.decode("utf-8")
+    assert "xattr -cr \"dist/LoopTalr.app\"" in dmg_text
+    assert "codesign --force --deep --sign - \"dist/LoopTalr.app\"" in dmg_text
+    assert "codesign --verify --deep --strict" in dmg_text
+    assert "--smoke-test" in dmg_text
+    assert "ditto \"dist/LoopTalr.app\"" in dmg_text
+    assert 'cp -R "dist/LoopTalr.app"' not in dmg_text
+    assert "xattr -cr /Applications/LoopTalr.app" in dmg_text
