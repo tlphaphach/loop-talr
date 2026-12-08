@@ -1,0 +1,61 @@
+{
+  "projectId": "281879279803583057",
+  "designSystem": "assets/68c683bc439f481789cddf8338e47703",
+  "designMd": "d:\\Software\\VibeProjects\\loop-talr\\references\\ui_design_references\\DESIGN.md",
+  "screens": [
+    {
+      "slug": "01-projects-dashboard",
+      "screenId": "f650bc1011074a11ba246e325c32deda",
+      "title": "LoopTalr — Projects Dashboard",
+      "png": "d:\\Software\\VibeProjects\\loop-talr\\references\\ui_design_references\\01-projects-dashboard.png",
+      "html": "d:\\Software\\VibeProjects\\loop-talr\\references\\ui_design_references\\01-projects-dashboard.html",
+      "width": null,
+      "height": null
+    },
+    {
+      "slug": "02-step1-story",
+      "screenId": "254d22d5cf03430b8f259ec1c7659f7a",
+      "title": "LoopTalr — Step 1: Story Module",
+      "png": "d:\\Software\\VibeProjects\\loop-talr\\references\\ui_design_references\\02-step1-story.png",
+      "html": "d:\\Software\\VibeProjects\\loop-talr\\references\\ui_design_references\\02-step1-story.html",
+      "width": null,
+      "height": null
+    },
+    {
+      "slug": "03-step2-narrator",
+      "screenId": "ef34b18d09fa409b9d664660ebbb2844",
+      "title": "LoopTalr — Step 2: Narrator Module",
+      "png": "d:\\Software\\VibeProjects\\loop-talr\\references\\ui_design_references\\03-step2-narrator.png",
+      "html": "d:\\Software\\VibeProjects\\loop-talr\\references\\ui_design_references\\03-step2-narrator.html",
+      "width": null,
+      "height": null
+    },
+    {
+      "slug": "04-step3-background",
+      "screenId": "91d2e960d0a04d7189de2abf81f799a4",
+      "title": "LoopTalr — Step 3: Background & Export Setup",
+      "png": "d:\\Software\\VibeProjects\\loop-talr\\references\\ui_design_references\\04-step3-background.png",
+      "html": "d:\\Software\\VibeProjects\\loop-talr\\references\\ui_design_references\\04-step3-background.html",
+      "width": null,
+      "height": null
+    },
+    {
+      "slug": "05-step4-progress",
+      "screenId": "522f8e93c1bd4c6ca49e1c790a96554c",
+      "title": "LoopTalr — Step 4: Live Progress & Under-the-Hood Transparency",
+      "png": "d:\\Software\\VibeProjects\\loop-talr\\references\\ui_design_references\\05-step4-progress.png",
+      "html": "d:\\Software\\VibeProjects\\loop-talr\\references\\ui_design_references\\05-step4-progress.html",
+      "width": null,
+      "height": null
+    },
+    {
+      "slug": "06-step5-report",
+      "screenId": "f2d69483c1cd4a8b91b82db00972a0cb",
+      "title": "LoopTalr — Step 5: Report Page & Final Output",
+      "png": "d:\\Software\\VibeProjects\\loop-talr\\references\\ui_design_references\\06-step5-report.png",
+      "html": "d:\\Software\\VibeProjects\\loop-talr\\references\\ui_design_references\\06-step5-report.html",
+      "width": null,
+      "height": null
+    }
+  ]
+}

@@ -1,0 +1,255 @@
+﻿<!DOCTYPE html>
+
+<html class="light" lang="vi"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LoopTalr â€” Step 1: Story Module</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {darkMode: "class", theme: {extend: {colors: {"on-primary-fixed": "#221b00", "on-error": "#ffffff", "on-primary-container": "#715e00", "on-secondary": "#ffffff", "outline-variant": "#d0c6ab", "primary-fixed": "#ffe16e", "on-surface": "#1b1c17", "surface-container": "#f0eee6", "surface-bright": "#fbf9f1", "surface-container-high": "#eae8e0", "error-container": "#ffdad6", secondary: "#5a5a86", error: "#ba1a1a", "surface-container-lowest": "#ffffff", "surface-container-low": "#f5f4ec", "inverse-surface": "#30312c", "primary-fixed-dim": "#e9c400", primary: "#705d00", "on-tertiary-fixed": "#000e5e", "surface-tint": "#705d00", "on-tertiary-fixed-variant": "#2b3ca0", "tertiary-fixed": "#dee0ff", "secondary-fixed": "#e2dfff", "surface-container-highest": "#e4e3db", outline: "#7e7760", "on-primary-fixed-variant": "#544600", background: "#fbf9f1", "secondary-fixed-dim": "#c3c2f4", "on-tertiary": "#ffffff", "on-secondary-fixed": "#17173e", "on-surface-variant": "#4d4632", "on-secondary-fixed-variant": "#43436d", "inverse-on-surface": "#f3f1e9", "on-background": "#1b1c17", tertiary: "#4555b9", "tertiary-fixed-dim": "#bbc3ff", "surface-dim": "#dcdad2", "surface-variant": "#e4e3db", "on-tertiary-container": "#4656ba", "secondary-container": "#cecdff", "on-error-container": "#93000a", "on-secondary-container": "#565681", "on-primary": "#ffffff", "tertiary-container": "#d5d8ff", surface: "#fbf9f1", "primary-container": "#ffd820", "inverse-primary": "#e9c400", "ink-secondary": "#202048", "brand-amber": "#F8B008", "ink-muted": "#535070", "accent-coral": "#F83848", "bg-canvas": "#FFFDF5", "surface-card": "#FFFFFF", "border-warm": "#EDE1B8", "accent-periwinkle": "#6373D9", "ink-primary": "#101028", "surface-hero": "#FFF7D6", "brand-yellow": "#FFD820", "logo-tile-dark": "#101028"}, borderRadius: {DEFAULT: "0.25rem", lg: "0.5rem", xl: "0.75rem", full: "9999px"}, spacing: {"space-sm": "0.5rem", "space-lg": "1.5rem", "space-xs": "0.25rem", gutter: "1.5rem", "space-md": "1rem", "space-xl": "2.5rem", margin: "2rem"}, fontFamily: {"label-lg": ["Be Vietnam Pro"], "headline-lg": ["Be Vietnam Pro"], "headline-sm": ["Be Vietnam Pro"], "headline-md": ["Be Vietnam Pro"], "label-md": ["Be Vietnam Pro"], "label-sm": ["Be Vietnam Pro"], "display-lg-mobile": ["Be Vietnam Pro"], "display-lg": ["Be Vietnam Pro"], "body-md": ["Be Vietnam Pro"], "body-lg": ["Be Vietnam Pro"], "body-sm": ["Be Vietnam Pro"], caption: ["Be Vietnam Pro"]}, fontSize: {"label-lg": ["18px", {lineHeight: "1.4", fontWeight: "700"}], "headline-lg": ["32px", {lineHeight: "1.2", letterSpacing: "-0.01em", fontWeight: "700"}], "headline-sm": ["20px", {lineHeight: "1.3", fontWeight: "700"}], "headline-md": ["28px", {lineHeight: "1.25", letterSpacing: "-0.01em", fontWeight: "700"}], "label-md": ["16px", {lineHeight: "1.4", fontWeight: "700"}], "label-sm": ["14px", {lineHeight: "20px", letterSpacing: "0.01em", fontWeight: "600"}], "display-lg-mobile": ["30px", {lineHeight: "40px", letterSpacing: "-0.015em", fontWeight: "700"}], "display-lg": ["40px", {lineHeight: "52px", letterSpacing: "-0.02em", fontWeight: "700"}], "body-md": ["16px", {lineHeight: "1.5", fontWeight: "400"}], "body-lg": ["18px", {lineHeight: "1.55", fontWeight: "400"}], "body-sm": ["16px", {lineHeight: "24px", fontWeight: "400"}], caption: ["14px", {lineHeight: "1.4", fontWeight: "400"}]}}}}
+  </script>
+<style>
+    body {
+      font-family: 'Be Vietnam Pro', sans-serif;
+    }
+    .soft-shadow {
+      box-shadow: 0 8px 24px rgba(26, 23, 54, 0.06);
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface min-h-screen flex flex-col antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+<!-- TopNavBar -->
+<header class="bg-surface-container-lowest shadow-sm sticky top-0 z-40 w-full">
+<div class="flex justify-between items-center w-full px-8 py-4 max-w-7xl mx-auto gap-4">
+<!-- Left: Brand + Back to Projects -->
+<div class="flex items-center gap-5 shrink-0">
+<a class="flex items-center gap-2.5 group focus:outline-none focus:ring-2 focus:ring-secondary rounded-xl p-1" href="#">
+<div class="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-on-primary-fixed" style="font-variation-settings: 'FILL' 1;">pets</span>
+</div>
+<span class="font-headline-md text-headline-md text-on-surface tracking-tight font-bold">LoopTalr</span>
+</a>
+<div class="h-6 w-px bg-outline-variant"></div>
+<button class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface font-label-md text-label-md transition-all duration-200 active:scale-95 border border-outline-variant" type="button">
+<span class="material-symbols-outlined text-on-surface-variant" style="font-size: 20px;">arrow_back</span>
+<span>Projects</span>
+</button>
+</div>
+<!-- Center: Project Title + Auto-saved -->
+<div class="flex items-center gap-3 min-w-0">
+<h1 class="font-headline-sm text-headline-sm text-on-surface truncate">Chuyá»‡n Cá»• TÃ­ch ÄÃªm Khuya</h1>
+<span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant font-label-sm text-label-sm shrink-0">
+<span class="material-symbols-outlined" style="font-size: 16px; font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Auto-saved âœ“</span>
+</span>
+</div>
+<!-- Right: VI | EN Toggle + Health Pill -->
+<div class="flex items-center gap-3 shrink-0">
+<div aria-label="Language toggle" class="inline-flex items-center rounded-full bg-surface-container-low border border-outline-variant p-1" role="group">
+<button class="px-3.5 py-1 rounded-full bg-primary-container text-on-primary-fixed font-label-sm text-label-sm transition-all" id="lang-vi" type="button">VI</button>
+<button class="px-3.5 py-1 rounded-full text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm transition-all" id="lang-en" type="button">EN</button>
+</div>
+<div class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant font-label-sm text-label-sm border border-outline-variant">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary"></span>
+<span>Offline Ready Â· RAM OK</span>
+</div>
+</div>
+</div>
+</header>
+<!-- Main Workspace -->
+<main class="flex-1 w-full max-w-7xl mx-auto px-8 py-8 flex flex-col gap-8">
+<!-- 5-Step Horizontal Stepper -->
+<nav aria-label="Story creation steps" class="w-full bg-surface-container-lowest rounded-xl border border-outline-variant p-3 soft-shadow">
+<ol class="flex items-center justify-between gap-2 overflow-x-auto">
+<li class="flex-1">
+<button aria-current="step" class="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-primary-container text-on-primary-fixed font-label-lg text-label-lg transition-all" type="button">
+<span class="w-7 h-7 rounded-full bg-on-primary-fixed text-primary-container flex items-center justify-center font-label-sm text-label-sm">1</span>
+<span>Story</span>
+</button>
+</li>
+<li class="text-outline-variant flex items-center">
+<span class="material-symbols-outlined">chevron_right</span>
+</li>
+<li class="flex-1">
+<button class="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-low font-label-lg text-label-lg transition-all" type="button">
+<span class="w-7 h-7 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center font-label-sm text-label-sm">2</span>
+<span>Narrator</span>
+</button>
+</li>
+<li class="text-outline-variant flex items-center">
+<span class="material-symbols-outlined">chevron_right</span>
+</li>
+<li class="flex-1">
+<button class="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-low font-label-lg text-label-lg transition-all" type="button">
+<span class="w-7 h-7 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center font-label-sm text-label-sm">3</span>
+<span>Background</span>
+</button>
+</li>
+<li class="text-outline-variant flex items-center">
+<span class="material-symbols-outlined">chevron_right</span>
+</li>
+<li class="flex-1">
+<button class="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-low font-label-lg text-label-lg transition-all" type="button">
+<span class="w-7 h-7 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center font-label-sm text-label-sm">4</span>
+<span>Render</span>
+</button>
+</li>
+<li class="text-outline-variant flex items-center">
+<span class="material-symbols-outlined">chevron_right</span>
+</li>
+<li class="flex-1">
+<button class="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-low font-label-lg text-label-lg transition-all" type="button">
+<span class="w-7 h-7 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center font-label-sm text-label-sm">5</span>
+<span>Report</span>
+</button>
+</li>
+</ol>
+</nav>
+<!-- Segmented Pill Switch -->
+<div class="flex justify-center">
+<div class="inline-flex items-center p-1.5 rounded-full bg-surface-container-lowest border border-outline-variant soft-shadow" role="tablist">
+<button aria-selected="true" class="px-6 py-3 rounded-full bg-primary-container text-on-primary-fixed font-label-lg text-label-lg transition-all flex items-center gap-2" id="tab-ai" role="tab" type="button">
+<span class="material-symbols-outlined" style="font-size: 20px;">auto_awesome</span>
+<span>Generate with AI (Offline)</span>
+</button>
+<button aria-selected="false" class="px-6 py-3 rounded-full text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg transition-all flex items-center gap-2" id="tab-paste" role="tab" type="button">
+<span class="material-symbols-outlined" style="font-size: 20px;">content_paste</span>
+<span>Paste Pre-written Story</span>
+</button>
+</div>
+</div>
+<!-- 12-Column Fluid Grid Workspace -->
+<div class="grid grid-cols-12 gap-gutter items-start">
+<!-- Left Column (5 cols): Prompt Card -->
+<section class="col-span-12 lg:col-span-5 bg-surface-container-lowest rounded-xl border border-outline-variant p-space-lg soft-shadow flex flex-col gap-space-lg" id="prompt-panel">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Story Idea &amp; Prompt</h2>
+<span class="px-3 py-1 rounded-full bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm border border-outline-variant">Local LLM</span>
+</div>
+<!-- Spacious Prompt Input -->
+<div class="flex flex-col gap-space-sm">
+<label class="font-label-md text-label-md text-on-surface" for="story-prompt">What is your story about?</label>
+<textarea class="w-full rounded-xl bg-surface-container-lowest border border-outline-variant p-4 font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary resize-none" id="story-prompt" placeholder="Describe your story idea in Vietnamese..." rows="4">Má»™t chÃº mÃ¨o vÃ ng nhá» tÃªn Miu Ä‘i láº¡c vÃ o khu rá»«ng Ä‘om Ä‘Ã³m Ä‘á»ƒ tÃ¬m láº¡i chiáº¿c chuÃ´ng báº¡c bá»‹ máº¥t trÆ°á»›c khi trá»i sÃ¡ng.</textarea>
+</div>
+<!-- Friendly Coral Microphone Button -->
+<div>
+<button class="w-full min-h-[48px] px-5 py-3 rounded-xl bg-tertiary hover:bg-on-tertiary-container text-on-tertiary font-label-lg text-label-lg inline-flex items-center justify-center gap-2.5 transition-all active:scale-98 soft-shadow" type="button">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">mic</span>
+<span>Voice Input Â· Offline</span>
+</button>
+</div>
+<!-- Soft Length Chips -->
+<div class="flex flex-col gap-space-sm">
+<span class="font-label-md text-label-md text-on-surface">Target Story Length</span>
+<div class="grid grid-cols-3 gap-2.5" id="length-chips">
+<button class="length-chip min-h-[48px] px-3 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container transition-all text-center" data-length="short" type="button">
+              Short ~1,000w
+            </button>
+<button class="length-chip min-h-[48px] px-3 py-2.5 rounded-xl bg-primary-container border border-primary-container text-on-primary-fixed font-label-md text-label-md transition-all text-center" data-length="medium" type="button">
+              Medium ~2,500w
+            </button>
+<button class="length-chip min-h-[48px] px-3 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container transition-all text-center" data-length="long" type="button">
+              Long ~4,500w
+            </button>
+</div>
+</div>
+<!-- Generate Story Primary Button -->
+<div class="pt-2">
+<button class="w-full min-h-[52px] px-6 py-3.5 rounded-xl bg-primary-container hover:bg-primary-fixed-dim text-on-primary-fixed font-label-lg text-label-lg inline-flex items-center justify-center gap-2.5 transition-all active:scale-98 soft-shadow" id="generate-btn" type="button">
+<span class="material-symbols-outlined">auto_awesome</span>
+<span>Generate Story</span>
+</button>
+</div>
+</section>
+<!-- Right Column (7 cols): Story Editor Card -->
+<section class="col-span-12 lg:col-span-7 bg-surface-container-lowest rounded-xl border border-outline-variant p-space-lg soft-shadow flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-primary">menu_book</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Story Editor</h2>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">High-contrast reading mode</span>
+</div>
+<!-- Large Clean High-Contrast Editable Textarea -->
+<textarea aria-label="Story content editor" class="w-full rounded-xl bg-surface-container-lowest border border-outline-variant p-5 font-body-lg text-body-lg text-on-surface leading-relaxed focus:outline-none focus:ring-2 focus:ring-secondary focus:border-secondary resize-y" id="story-editor" rows="13">NgÃ y xá»­a ngÃ y xÆ°a, á»Ÿ má»™t ngÃ´i lÃ ng nhá» ven rá»«ng, cÃ³ má»™t chÃº mÃ¨o vÃ ng nhá» tÃªn lÃ  Miu. Má»—i Ä‘Ãªm, khi Ã¡nh trÄƒng báº¡c dá»‹u dÃ ng tráº£i dÃ i trÃªn nhá»¯ng mÃ¡i nhÃ  tranh, Miu thÆ°á»ng ngá»“i bÃªn cá»­a sá»• láº¯ng nghe tiáº¿ng giÃ³ thÃ¬ tháº§m qua káº½ lÃ¡.
+
+ÄÃªm nay, chiáº¿c chuÃ´ng báº¡c nhá» mÃ  bÃ  ngoáº¡i táº·ng Miu bá»—ng nhiÃªn biáº¿n máº¥t. KhÃ´ng ngáº§n ngáº¡i, Miu khoÃ¡c chiáº¿c khÄƒn len áº¥m Ã¡p vÃ  bÆ°á»›c vÃ o khu rá»«ng Ä‘om Ä‘Ã³m lung linh Ã¡nh sÃ¡ng vÃ ng. Tá»«ng Ä‘Ã n Ä‘om Ä‘Ã³m bay lÆ°á»£n nhÆ° nhá»¯ng ngá»n Ä‘Ã¨n lá»“ng nhá» dáº«n lá»‘i cho chÃº mÃ¨o dÅ©ng cáº£m Ä‘i sÃ¢u vÃ o lÃ²ng rá»«ng.
+
+TrÃªn Ä‘Æ°á»ng Ä‘i, Miu gáº·p bÃ¡c CÃº MÃ¨o thÃ´ng thÃ¡i Ä‘ang ngá»“i trÃªn cÃ nh cÃ¢y cá»• thá»¥. BÃ¡c CÃº má»‰m cÆ°á»i hiá»n háº­u vÃ  chá»‰ cho Miu con Ä‘Æ°á»ng dáº«n Ä‘áº¿n suá»‘i Báº¡c, nÆ¡i tiáº¿ng chuÃ´ng leng keng Ä‘ang vang lÃªn trong lÃ n sÆ°Æ¡ng má»ng...</textarea>
+<!-- Bottom Bar: Progress Bar (Left) + Next: Narrator Button (Right) -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-outline-variant">
+<div class="flex flex-col gap-2 min-w-[240px]">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface" id="word-count-label">3,240 / 5,000 words</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">65%</span>
+</div>
+<div class="w-full h-3 rounded-full bg-surface-container overflow-hidden border border-outline-variant">
+<div class="h-full bg-secondary rounded-full transition-all duration-300" id="word-progress-bar" style="width: 65%;"></div>
+</div>
+</div>
+<button class="min-h-[48px] px-7 py-3 rounded-xl bg-primary-container hover:bg-primary-fixed-dim text-on-primary-fixed font-label-lg text-label-lg inline-flex items-center justify-center gap-2 transition-all active:scale-98 soft-shadow shrink-0" type="button">
+<span>Next: Narrator</span>
+<span class="material-symbols-outlined">arrow_forward</span>
+</button>
+</div>
+</section>
+</div>
+</main>
+<script>
+    // Segmented Pill Switch
+    const tabAi = document.getElementById('tab-ai');
+    const tabPaste = document.getElementById('tab-paste');
+    const promptPanel = document.getElementById('prompt-panel');
+
+    tabAi.addEventListener('click', () => {
+      tabAi.classList.add('bg-primary-container', 'text-on-primary-fixed');
+      tabAi.classList.remove('text-on-surface-variant');
+      tabPaste.classList.remove('bg-primary-container', 'text-on-primary-fixed');
+      tabPaste.classList.add('text-on-surface-variant');
+      promptPanel.classList.remove('opacity-50', 'pointer-events-none');
+    });
+
+    tabPaste.addEventListener('click', () => {
+      tabPaste.classList.add('bg-primary-container', 'text-on-primary-fixed');
+      tabPaste.classList.remove('text-on-surface-variant');
+      tabAi.classList.remove('bg-primary-container', 'text-on-primary-fixed');
+      tabAi.classList.add('text-on-surface-variant');
+      promptPanel.classList.add('opacity-50', 'pointer-events-none');
+    });
+
+    // Length Chips Selection
+    const lengthChips = document.querySelectorAll('.length-chip');
+    lengthChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        lengthChips.forEach(c => {
+          c.classList.remove('bg-primary-container', 'border-primary-container', 'text-on-primary-fixed');
+          c.classList.add('bg-surface-container-low', 'border-outline-variant', 'text-on-surface');
+        });
+        chip.classList.remove('bg-surface-container-low', 'border-outline-variant', 'text-on-surface');
+        chip.classList.add('bg-primary-container', 'border-primary-container', 'text-on-primary-fixed');
+      });
+    });
+
+    // Language Toggle
+    const langVi = document.getElementById('lang-vi');
+    const langEn = document.getElementById('lang-en');
+    langVi.addEventListener('click', () => {
+      langVi.classList.add('bg-primary-container', 'text-on-primary-fixed');
+      langVi.classList.remove('text-on-surface-variant');
+      langEn.classList.remove('bg-primary-container', 'text-on-primary-fixed');
+      langEn.classList.add('text-on-surface-variant');
+    });
+    langEn.addEventListener('click', () => {
+      langEn.classList.add('bg-primary-container', 'text-on-primary-fixed');
+      langEn.classList.remove('text-on-surface-variant');
+      langVi.classList.remove('bg-primary-container', 'text-on-primary-fixed');
+      langVi.classList.add('text-on-surface-variant');
+    });
+  </script>
+</body></html>

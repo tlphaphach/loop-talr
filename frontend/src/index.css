@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-size: 18px;
+  }
+
+  body {
+    font-family: "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    background-color: #FFFDF5;
+    color: #101028;
+    line-height: 1.55;
+  }
+
+  ::selection {
+    background-color: #FFD820;
+    color: #101028;
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-periwinkle focus-visible:ring-offset-2 focus-visible:ring-offset-canvas;
+  }
+}

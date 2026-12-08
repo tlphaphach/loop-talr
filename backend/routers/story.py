@@ -1,0 +1,293 @@
+from __future__ import annotations
+
+import json
+import logging
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, AsyncIterator
+from uuid import uuid4
+
+from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi.responses import StreamingResponse
+
+from backend.core.errors import AppError, build_error_payload
+from backend.logging_config import trace_id_var
+from backend.schemas import StoryGenerateRequest, StoryStatusResponse, StoryTranscribeResponse
+
+logger = logging.getLogger("looptalr.story")
+
+router = APIRouter(prefix="/api", tags=["story"])
+
+MAX_STT_AUDIO_BYTES = 25 * 1024 * 1024
+
+
+def _sse(payload: dict[str, Any]) -> str:
+    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+def _project_not_found(project_id: str) -> AppError:
+    return AppError(
+        error_code="PROJECT_NOT_FOUND",
+        status_code=404,
+        message_en=f"Project '{project_id}' was not found.",
+        message_vi=f"Không tìm thấy dự án '{project_id}'.",
+        suggestion_en="Return to the Projects Dashboard and select an existing project.",
+        suggestion_vi="Quay lại Bảng điều khiển Dự án và chọn một dự án hiện có.",
+    )
+
+
+@router.get("/story/status", response_model=StoryStatusResponse)
+async def get_story_status(request: Request) -> StoryStatusResponse:
+    health = request.app.state.health
+    stt = request.app.state.stt_provider
+    ollama = await health._check_ollama()
+    return StoryStatusResponse(
+        ollama_running=ollama["running"],
+        ollama_model_ready=ollama["model_ready"],
+        ollama_model=ollama["model"],
+        stt_available=stt.is_available(),
+        whisper_model=stt.model_size,
+    )
+
+
+@router.post("/projects/{project_id}/story/generate")
+async def generate_story(
+    project_id: str,
+    payload: StoryGenerateRequest,
+    request: Request,
+) -> StreamingResponse:
+    repo = request.app.state.projects_repo
+    health = request.app.state.health
+    jobs = request.app.state.jobs
+    llm = request.app.state.llm_provider
+    cfg = request.app.state.settings
+
+    project = await repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    health.check_preflight_resources()
+
+    # Persist prompt & source immediately so user input is never lost.
+    await repo.update(
+        project_id,
+        {
+            "prompt_text": payload.prompt,
+            "story_source": "ai",
+            "status": "in_progress" if project["status"] == "draft" else project["status"],
+        },
+    )
+
+    req_trace_id = trace_id_var.get("-")
+
+    async def event_stream() -> AsyncIterator[str]:
+        token = trace_id_var.set(req_trace_id)
+        started_iso = datetime.now(timezone.utc).isoformat()
+        started_perf = time.perf_counter()
+
+        accumulated_parts: list[str] = []
+        current_word_count = 0
+        used_model = payload.model or llm.default_model
+        prompt_tokens = 0
+        completion_tokens = 0
+
+        try:
+            async with jobs.heavy_job_semaphore:
+                yield _sse(
+                    {
+                        "type": "status",
+                        "stage": "generating",
+                        "progress": 5.0,
+                        "message_en": "Generating Vietnamese story...",
+                        "message_vi": "Đang tạo truyện tiếng Việt...",
+                        "trace_id": req_trace_id,
+                    }
+                )
+
+                async for chunk in llm.generate_story_stream(
+                    payload.prompt,
+                    length=payload.length,
+                    model=payload.model,
+                    max_words=cfg.max_story_words,
+                ):
+                    if chunk.model:
+                        used_model = chunk.model
+
+                    if chunk.stage:
+                        yield _sse(
+                            {
+                                "type": "status",
+                                "stage": chunk.stage,
+                                "progress": chunk.progress or 5.0,
+                                "message_en": chunk.message_en or "Preparing model...",
+                                "message_vi": chunk.message_vi or "Đang chuẩn bị mô hình...",
+                                "trace_id": req_trace_id,
+                            }
+                        )
+                        continue
+
+                    if chunk.text:
+                        text_to_emit = chunk.text
+                        tentative_text = "".join(accumulated_parts) + text_to_emit
+                        tentative_words = tentative_text.split()
+                        if len(tentative_words) > cfg.max_story_words:
+                            capped_text = " ".join(tentative_words[: cfg.max_story_words])
+                            prev_text = "".join(accumulated_parts)
+                            text_to_emit = capped_text[len(prev_text) :] if capped_text.startswith(prev_text) else ""
+                            accumulated_parts = [capped_text]
+                            current_word_count = cfg.max_story_words
+                            if text_to_emit:
+                                yield _sse(
+                                    {
+                                        "type": "chunk",
+                                        "text": text_to_emit,
+                                        "word_count": current_word_count,
+                                    }
+                                )
+                            break
+
+                        accumulated_parts.append(text_to_emit)
+                        current_word_count = len(tentative_words)
+                        yield _sse(
+                            {
+                                "type": "chunk",
+                                "text": text_to_emit,
+                                "word_count": current_word_count,
+                            }
+                        )
+
+                    if chunk.done:
+                        prompt_tokens = chunk.prompt_tokens
+                        completion_tokens = chunk.completion_tokens
+
+                final_story = "".join(accumulated_parts).strip()
+                ended_iso = datetime.now(timezone.utc).isoformat()
+                duration_ms = int((time.perf_counter() - started_perf) * 1000)
+
+                updated = await repo.update(
+                    project_id,
+                    {
+                        "story_text": final_story,
+                        "llm_model": used_model,
+                        "prompt_tokens": prompt_tokens,
+                        "completion_tokens": completion_tokens,
+                        "status": "in_progress" if project["status"] == "draft" else project["status"],
+                    },
+                )
+
+                await repo.record_step_metric(
+                    project_id=project_id,
+                    step_name="story",
+                    started_at=started_iso,
+                    ended_at=ended_iso,
+                    duration_ms=duration_ms,
+                    metadata={
+                        "source": "ai",
+                        "length": payload.length,
+                        "model": used_model,
+                        "prompt_tokens": prompt_tokens,
+                        "completion_tokens": completion_tokens,
+                        "word_count": updated["word_count"] if updated else current_word_count,
+                    },
+                )
+
+                yield _sse(
+                    {
+                        "type": "done",
+                        "project": updated,
+                        "prompt_tokens": prompt_tokens,
+                        "completion_tokens": completion_tokens,
+                        "duration_ms": duration_ms,
+                        "trace_id": req_trace_id,
+                    }
+                )
+        except AppError as exc:
+            logger.warning("Story generation AppError %s: %s", exc.error_code, exc.message_en)
+            err_payload = build_error_payload(
+                error_code=exc.error_code,
+                message_en=exc.message_en,
+                message_vi=exc.message_vi,
+                suggestion_en=exc.suggestion_en,
+                suggestion_vi=exc.suggestion_vi,
+                trace_id=req_trace_id,
+                details=exc.details,
+            )
+            yield _sse({"type": "error", "error": err_payload})
+        except Exception as exc:
+            logger.exception("Unhandled story generation error", exc_info=exc)
+            err_payload = build_error_payload(
+                error_code="STORY_GENERATION_FAILED",
+                message_en="Story generation failed unexpectedly.",
+                message_vi="Quá trình tạo truyện gặp lỗi ngoài ý muốn.",
+                suggestion_en="Check looptalr.log with the Diagnostic ID or switch to Paste Story.",
+                suggestion_vi="Kiểm tra tệp looptalr.log với Mã chẩn đoán hoặc chuyển sang Dán truyện.",
+                trace_id=req_trace_id,
+            )
+            yield _sse({"type": "error", "error": err_payload})
+        finally:
+            trace_id_var.reset(token)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/projects/{project_id}/story/transcribe", response_model=StoryTranscribeResponse)
+async def transcribe_story_audio(
+    project_id: str,
+    request: Request,
+    audio: UploadFile = File(...),
+    language: str = Form("vi"),
+) -> StoryTranscribeResponse:
+    repo = request.app.state.projects_repo
+    storage = request.app.state.storage
+    jobs = request.app.state.jobs
+    stt = request.app.state.stt_provider
+
+    project = await repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    data = await audio.read()
+    if not data:
+        raise AppError(
+            error_code="STT_EMPTY_AUDIO",
+            status_code=400,
+            message_en="Recorded audio is empty.",
+            message_vi="Đoạn ghi âm bị rỗng.",
+            suggestion_en="Hold or speak into the microphone for at least 1 second and try again.",
+            suggestion_vi="Hãy nói vào micro ít nhất 1 giây rồi thử lại.",
+        )
+    if len(data) > MAX_STT_AUDIO_BYTES:
+        raise AppError(
+            error_code="STT_FILE_TOO_LARGE",
+            status_code=413,
+            message_en="Audio recording exceeds the 25 MB limit.",
+            message_vi="Tệp ghi âm vượt quá giới hạn 25 MB.",
+            suggestion_en="Record a shorter voice prompt.",
+            suggestion_vi="Hãy ghi âm ý tưởng ngắn gọn hơn.",
+        )
+
+    suffix = Path(audio.filename or "recording.webm").suffix or ".webm"
+    tmp_dir = storage.project_tmp_dir(project_id)
+    tmp_path = tmp_dir / f"stt_{uuid4().hex[:8]}{suffix}"
+    tmp_path.write_bytes(data)
+
+    try:
+        async with jobs.heavy_job_semaphore:
+            result = await stt.transcribe(tmp_path, language=language)
+        return StoryTranscribeResponse(
+            text=result.text,
+            language=result.language,
+            duration_sec=result.duration_sec,
+            model=result.model,
+        )
+    finally:
+        tmp_path.unlink(missing_ok=True)

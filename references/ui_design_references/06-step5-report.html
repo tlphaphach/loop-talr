@@ -1,0 +1,291 @@
+﻿<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LoopTalr â€” Step 5: Report &amp; Final Output</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {darkMode: "class", theme: {extend: {colors: {outline: "#7e7760", tertiary: "#4555b9", "surface-container-lowest": "#ffffff", "on-surface": "#1b1c17", "on-error-container": "#93000a", "on-primary-container": "#715e00", "inverse-surface": "#30312c", "secondary-fixed": "#e2dfff", "on-tertiary-fixed": "#000e5e", "on-secondary": "#ffffff", secondary: "#5a5a86", "on-primary-fixed": "#221b00", "on-tertiary": "#ffffff", "on-primary": "#ffffff", "tertiary-container": "#d5d8ff", "on-secondary-fixed-variant": "#43436d", "on-secondary-container": "#565681", "secondary-container": "#cecdff", "secondary-fixed-dim": "#c3c2f4", "inverse-on-surface": "#f3f1e9", "surface-dim": "#dcdad2", "surface-bright": "#fbf9f1", "tertiary-fixed-dim": "#bbc3ff", "surface-container": "#f0eee6", "surface-container-highest": "#e4e3db", "on-error": "#ffffff", primary: "#705d00", "inverse-primary": "#e9c400", "surface-container-low": "#f5f4ec", "on-secondary-fixed": "#17173e", "surface-container-high": "#eae8e0", "surface-variant": "#e4e3db", "tertiary-fixed": "#dee0ff", "outline-variant": "#d0c6ab", "on-tertiary-fixed-variant": "#2b3ca0", "primary-fixed-dim": "#e9c400", error: "#ba1a1a", "primary-fixed": "#ffe16e", "error-container": "#ffdad6", background: "#fbf9f1", "on-surface-variant": "#4d4632", "surface-tint": "#705d00", "primary-container": "#ffd820", surface: "#fbf9f1", "on-background": "#1b1c17", "on-primary-fixed-variant": "#544600", "on-tertiary-container": "#4656ba", "ink-secondary": "#202048", "brand-amber": "#F8B008", "ink-muted": "#535070", "accent-coral": "#F83848", "bg-canvas": "#FFFDF5", "surface-card": "#FFFFFF", "border-warm": "#EDE1B8", "accent-periwinkle": "#6373D9", "ink-primary": "#101028", "surface-hero": "#FFF7D6", "brand-yellow": "#FFD820", "logo-tile-dark": "#101028"}, borderRadius: {DEFAULT: "0.25rem", lg: "0.5rem", xl: "0.75rem", full: "9999px"}, spacing: {gutter: "1.5rem", "space-lg": "1.5rem", margin: "2rem", "space-xl": "2.5rem", "space-sm": "0.5rem", "space-md": "1rem", "space-xs": "0.25rem"}, fontFamily: {"body-lg": ["Be Vietnam Pro"], "body-md": ["Be Vietnam Pro"], "label-sm": ["Be Vietnam Pro"], "label-md": ["Be Vietnam Pro"], "display-lg": ["Be Vietnam Pro"], "headline-lg": ["Be Vietnam Pro"], "headline-sm": ["Be Vietnam Pro"], "headline-md": ["Be Vietnam Pro"], "label-lg": ["Be Vietnam Pro"], "body-sm": ["Be Vietnam Pro"], "display-lg-mobile": ["Be Vietnam Pro"], caption: ["Be Vietnam Pro"]}, fontSize: {"body-lg": ["18px", {lineHeight: "1.55", fontWeight: "400"}], "body-md": ["16px", {lineHeight: "1.5", fontWeight: "400"}], "label-sm": ["14px", {lineHeight: "20px", letterSpacing: "0.01em", fontWeight: "600"}], "label-md": ["16px", {lineHeight: "1.4", fontWeight: "700"}], "display-lg": ["40px", {lineHeight: "52px", letterSpacing: "-0.02em", fontWeight: "700"}], "headline-lg": ["32px", {lineHeight: "1.2", letterSpacing: "-0.01em", fontWeight: "700"}], "headline-sm": ["20px", {lineHeight: "1.3", fontWeight: "700"}], "headline-md": ["28px", {lineHeight: "1.25", letterSpacing: "-0.01em", fontWeight: "700"}], "label-lg": ["18px", {lineHeight: "1.4", fontWeight: "700"}], "body-sm": ["16px", {lineHeight: "24px", fontWeight: "400"}], "display-lg-mobile": ["30px", {lineHeight: "40px", letterSpacing: "-0.015em", fontWeight: "700"}], caption: ["14px", {lineHeight: "1.4", fontWeight: "400"}]}}}}
+  </script>
+<style>
+    body {
+      font-family: 'Be Vietnam Pro', sans-serif;
+    }
+    .soft-shadow {
+      box-shadow: 0 8px 24px rgba(26, 23, 54, 0.06);
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface min-h-screen flex flex-col antialiased">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-40 w-full bg-surface-container-lowest dark:bg-inverse-surface shadow-sm dark:shadow-none">
+<div class="flex justify-between items-center w-full px-8 py-4 max-w-7xl mx-auto gap-4">
+<!-- Left: Brand + Back + Project Title -->
+<div class="flex items-center gap-4 flex-wrap">
+<a class="flex items-center gap-2.5 group" href="#">
+<div class="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-on-primary-fixed" style="font-variation-settings: 'FILL' 1;">auto_stories</span>
+</div>
+<span class="font-headline-md text-headline-md text-on-surface dark:text-inverse-on-surface font-bold tracking-tight">LoopTalr</span>
+</a>
+<div class="h-6 w-px bg-outline-variant hidden sm:block"></div>
+<button class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface font-label-md text-label-md transition-all active:scale-95 border border-outline-variant" type="button">
+<span class="material-symbols-outlined text-[20px]">arrow_back</span>
+<span>Projects</span>
+</button>
+<h1 class="font-headline-sm text-headline-sm text-on-surface truncate max-w-[280px] lg:max-w-md">
+          Chuyá»‡n Cá»• TÃ­ch ÄÃªm Khuya
+        </h1>
+</div>
+<!-- Right: Status Badges + Language Toggle -->
+<div class="flex items-center gap-3">
+<span class="hidden md:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Auto-saved</span>
+</span>
+<span class="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-primary-fixed text-on-primary-fixed-variant font-label-sm text-label-sm border border-outline-variant">
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+<span>Offline Ready Â· RAM OK</span>
+</span>
+<button class="px-4 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low text-on-surface font-label-md text-label-md transition-all active:scale-95" id="lang-toggle" type="button">
+          VI | EN
+        </button>
+</div>
+</div>
+</header>
+<!-- Main Content -->
+<main class="flex-1 w-full max-w-7xl mx-auto px-8 py-8 space-y-8">
+<!-- 5-Step Horizontal Stepper -->
+<nav aria-label="Workflow Progress" class="w-full bg-surface-container-lowest border border-outline-variant rounded-2xl p-4 soft-shadow">
+<ol class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+<!-- Step 1 -->
+<li class="flex items-center gap-3 px-4 py-3 rounded-xl bg-surface-container-low border border-outline-variant/60">
+<span class="w-7 h-7 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">check</span>
+</span>
+<span class="font-label-md text-label-md text-on-surface-variant truncate">1. Story</span>
+</li>
+<!-- Step 2 -->
+<li class="flex items-center gap-3 px-4 py-3 rounded-xl bg-surface-container-low border border-outline-variant/60">
+<span class="w-7 h-7 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">check</span>
+</span>
+<span class="font-label-md text-label-md text-on-surface-variant truncate">2. Narrator</span>
+</li>
+<!-- Step 3 -->
+<li class="flex items-center gap-3 px-4 py-3 rounded-xl bg-surface-container-low border border-outline-variant/60">
+<span class="w-7 h-7 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">check</span>
+</span>
+<span class="font-label-md text-label-md text-on-surface-variant truncate">3. Background</span>
+</li>
+<!-- Step 4 -->
+<li class="flex items-center gap-3 px-4 py-3 rounded-xl bg-surface-container-low border border-outline-variant/60">
+<span class="w-7 h-7 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">check</span>
+</span>
+<span class="font-label-md text-label-md text-on-surface-variant truncate">4. Render</span>
+</li>
+<!-- Step 5 (Active & Complete) -->
+<li class="col-span-2 sm:col-span-1 flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-primary-fixed border border-primary-container">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="w-7 h-7 rounded-full bg-primary-container text-on-primary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">check</span>
+</span>
+<span class="font-label-md text-label-md text-on-primary-fixed font-bold truncate">5. Report</span>
+</div>
+<span class="material-symbols-outlined text-primary text-[20px] shrink-0" style="font-variation-settings: 'FILL' 1;">verified</span>
+</li>
+</ol>
+</nav>
+<!-- Celebratory Soft Butter-Cream Banner -->
+<section class="bg-primary-fixed/60 border border-outline-variant rounded-2xl p-6 md:p-8 soft-shadow flex flex-col lg:flex-row items-center justify-between gap-6">
+<div class="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
+<div class="w-28 h-28 rounded-2xl bg-surface-container-lowest border border-outline-variant p-2 shrink-0 overflow-hidden shadow-sm">
+<img class="w-full h-full object-cover rounded-xl" data-alt="A cute happy golden-yellow alien-cat mascot cheering joyfully with both paws raised, wearing cozy dark blue headphones with stars and glowing star-shaped antennae. Rendered in a warm, soft storybook illustration style with gentle pastel cream-yellow and indigo tones, clean rounded lines, and a bright, inviting light-mode aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCpGoavVrKeHCiZ9UgDls17gM2ClGT4EGcJpU15_3jg0_IFPqMsaP28x_ICJSWDyHNM6EVYiW47sP5ayLniozhuymYtb9oNprTyaoMz64AfIJq9Ot4pqNnTe_tl7OXBhbcDm5fPzWl17XCYfsCBk2J09iAhxo_8RKUy39haw_vxAyLOw169MfYFdDKDPWjcV7IGf-7oAAzmDfwdBFaUsbe0N_yod5qpl336CVz1DSHZ5DuNrI07YvosuJIGsYLf"/>
+</div>
+<div class="space-y-1.5">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-lowest border border-outline-variant text-primary font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">celebration</span>
+<span>Export Complete</span>
+</span>
+<h2 class="font-headline-lg text-headline-lg text-on-surface">
+            Your video is ready to upload!
+          </h2>
+<p class="font-body-md text-body-md text-on-surface-variant">
+            All scenes, Vietnamese narration, and cozy animations have been rendered locally.
+          </p>
+</div>
+</div>
+<!-- Action Buttons -->
+<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 shrink-0 w-full lg:w-auto">
+<button class="inline-flex items-center justify-center gap-2.5 min-h-[52px] px-7 py-3 rounded-xl bg-primary-container hover:bg-primary-fixed-dim text-on-primary-fixed font-label-lg text-label-lg shadow-sm transition-all active:scale-95" type="button">
+<span class="material-symbols-outlined text-[22px]">download</span>
+<span>Download MP4</span>
+</button>
+<button class="inline-flex items-center justify-center gap-2.5 min-h-[52px] px-6 py-3 rounded-xl bg-secondary hover:bg-on-secondary-fixed-variant text-on-secondary font-label-lg text-label-lg shadow-sm transition-all active:scale-95" type="button">
+<span class="material-symbols-outlined text-[22px]">folder_open</span>
+<span>Open Output Folder</span>
+</button>
+</div>
+</section>
+<!-- 3 Airy High-Contrast KPI Cards -->
+<section class="grid grid-cols-1 md:grid-cols-3 gap-6">
+<!-- KPI 1 -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-2xl p-6 soft-shadow flex items-start gap-4">
+<div class="w-12 h-12 rounded-xl bg-primary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-primary text-[26px]">timer</span>
+</div>
+<div class="space-y-1">
+<p class="font-label-md text-label-md text-on-surface-variant">Total Workflow Time</p>
+<p class="font-headline-md text-headline-md text-on-surface">2m 14s</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Processed locally offline</p>
+</div>
+</div>
+<!-- KPI 2 -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-2xl p-6 soft-shadow flex items-start gap-4">
+<div class="w-12 h-12 rounded-xl bg-secondary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-secondary text-[26px]">token</span>
+</div>
+<div class="space-y-1">
+<p class="font-label-md text-label-md text-on-surface-variant">AI Tokens Used</p>
+<p class="font-headline-md text-headline-md text-on-surface">3,420 tokens</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Prompt: 420 Â· Story: 3,000</p>
+</div>
+</div>
+<!-- KPI 3 -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-2xl p-6 soft-shadow flex items-start gap-4">
+<div class="w-12 h-12 rounded-xl bg-tertiary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-tertiary text-[26px]">movie</span>
+</div>
+<div class="space-y-1">
+<p class="font-label-md text-label-md text-on-surface-variant">Final Video</p>
+<p class="font-headline-md text-headline-md text-on-surface">32m 10s Â· 1.1 GB</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">1080p MP4 Â· Keep Original</p>
+</div>
+</div>
+</section>
+<!-- Two-Column Lower Section -->
+<section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+<!-- Left Column: Per-Step Time Breakdown (5 cols) -->
+<div class="lg:col-span-5 bg-surface-container-lowest border border-outline-variant rounded-2xl p-6 soft-shadow space-y-6">
+<div class="flex items-center justify-between">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Per-Step Time Breakdown</h3>
+<span class="font-label-sm text-label-sm text-on-surface-variant bg-surface-container-low px-3 py-1 rounded-full border border-outline-variant">134s total</span>
+</div>
+<div class="space-y-5">
+<!-- Step 1 -->
+<div class="space-y-2">
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface font-medium">Step 1 Story</span>
+<span class="text-on-surface-variant font-semibold">45s</span>
+</div>
+<div class="w-full h-3.5 bg-surface-container-low rounded-full overflow-hidden border border-outline-variant/50">
+<div class="h-full bg-primary-container rounded-full" style="width: 34%;"></div>
+</div>
+</div>
+<!-- Step 2 -->
+<div class="space-y-2">
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface font-medium">Step 2 Narrator</span>
+<span class="text-on-surface-variant font-semibold">58s</span>
+</div>
+<div class="w-full h-3.5 bg-surface-container-low rounded-full overflow-hidden border border-outline-variant/50">
+<div class="h-full bg-secondary rounded-full" style="width: 43%;"></div>
+</div>
+</div>
+<!-- Step 3 -->
+<div class="space-y-2">
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface font-medium">Step 3 Background</span>
+<span class="text-on-surface-variant font-semibold">18s</span>
+</div>
+<div class="w-full h-3.5 bg-surface-container-low rounded-full overflow-hidden border border-outline-variant/50">
+<div class="h-full bg-secondary-container rounded-full" style="width: 14%;"></div>
+</div>
+</div>
+<!-- Step 4 -->
+<div class="space-y-2">
+<div class="flex justify-between items-center font-body-md text-body-md">
+<span class="text-on-surface font-medium">Step 4 Render</span>
+<span class="text-on-surface-variant font-semibold">13s</span>
+</div>
+<div class="w-full h-3.5 bg-surface-container-low rounded-full overflow-hidden border border-outline-variant/50">
+<div class="h-full bg-tertiary rounded-full" style="width: 10%;"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Right Column: 16:9 Video Player + Copyable Local File Path (7 cols) -->
+<div class="lg:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-2xl p-6 soft-shadow space-y-5">
+<div class="flex items-center justify-between">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Final Video Preview</h3>
+<span class="font-label-sm text-label-sm text-secondary bg-secondary-fixed px-3 py-1 rounded-full">1080p Â· 60fps</span>
+</div>
+<!-- Strictly Bounded 16:9 Rounded Video Player -->
+<div class="relative w-full aspect-video rounded-2xl overflow-hidden border border-outline-variant bg-inverse-surface group">
+<img class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida/ALJJyrC9GrEx510QP7LgrEP2KCxwOwjpx__1sXO28FK2GL47TIYLZQs5BRsmHnVcUBzB8pZSwvCCSMcnKBZswrFxhcOhJehQNJgAAC-sot0Ub_lgrN2flUnfUtRO78XWrfGCIU_1W8Z5DJvfzNg_ewtkMJZzKuPfwey5ShETMme2JGpc-dWPJ68UK2HdzC3IOILSgxCnxZs9RMQ8y9zu37Kw91irWvCfVRScvDKHskI-qJo"/>
+<!-- Play Button Overlay -->
+<button aria-label="Play final video" class="absolute inset-0 flex items-center justify-center bg-on-surface/15 group-hover:bg-on-surface/25 transition-colors" id="play-btn" type="button">
+<span class="w-20 h-20 rounded-full bg-primary-container text-on-primary-fixed flex items-center justify-center shadow-lg transition-transform group-hover:scale-105 active:scale-95">
+<span class="material-symbols-outlined text-[42px] ml-1" id="play-icon" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</span>
+</button>
+<!-- Subtle Progress Scrubber -->
+<div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-on-surface/80 via-on-surface/40 to-transparent px-5 pt-8 pb-4 flex items-center gap-4">
+<span class="font-label-sm text-label-sm text-surface-container-lowest">00:00</span>
+<div class="flex-1 h-2 bg-surface-container-lowest/30 rounded-full overflow-hidden cursor-pointer">
+<div class="w-1/3 h-full bg-primary-container rounded-full"></div>
+</div>
+<span class="font-label-sm text-label-sm text-surface-container-lowest">32:10</span>
+</div>
+</div>
+<!-- Copyable Local File Path Box -->
+<div class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface-container-low border border-outline-variant">
+<div class="flex items-center gap-3 min-w-0">
+<span class="material-symbols-outlined text-on-surface-variant shrink-0">folder</span>
+<code class="font-body-sm text-body-sm text-on-surface truncate" id="file-path">~/LoopTalr/outputs/chuyen-co-tich/final.mp4</code>
+</div>
+<button class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-surface-container-lowest hover:bg-primary-fixed border border-outline-variant text-on-surface font-label-sm text-label-sm shrink-0 transition-all active:scale-95" id="copy-path-btn" type="button">
+<span class="material-symbols-outlined text-[18px]" id="copy-icon">content_copy</span>
+<span id="copy-label">Copy</span>
+</button>
+</div>
+</div>
+</section>
+</main>
+<script>
+    const copyBtn = document.getElementById('copy-path-btn');
+    const copyIcon = document.getElementById('copy-icon');
+    const copyLabel = document.getElementById('copy-label');
+    const filePath = document.getElementById('file-path').textContent;
+
+    copyBtn.addEventListener('click', () => {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(filePath);
+      }
+      copyIcon.textContent = 'check';
+      copyLabel.textContent = 'Copied';
+      setTimeout(() => {
+        copyIcon.textContent = 'content_copy';
+        copyLabel.textContent = 'Copy';
+      }, 2000);
+    });
+
+    const playBtn = document.getElementById('play-btn');
+    const playIcon = document.getElementById('play-icon');
+    let isPlaying = false;
+
+    playBtn.addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      playIcon.textContent = isPlaying ? 'pause' : 'play_arrow';
+      playIcon.classList.toggle('ml-1', !isPlaying);
+    });
+  </script>
+</body></html>

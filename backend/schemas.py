@@ -1,0 +1,202 @@
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+
+class ProjectCreate(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    story_source: Literal["ai", "paste"] = "ai"
+
+
+class ProjectUpdate(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    status: Literal["draft", "in_progress", "completed"] | None = None
+    current_step: int | None = Field(default=None, ge=1, le=5)
+    story_source: Literal["ai", "paste"] | None = None
+    prompt_text: str | None = None
+    story_text: str | None = None
+    llm_model: str | None = None
+    prompt_tokens: int | None = Field(default=None, ge=0)
+    completion_tokens: int | None = Field(default=None, ge=0)
+    tts_engine: str | None = None
+    tts_voice: str | None = None
+    tts_speed: float | None = Field(default=None, ge=0.5, le=2.0)
+    tts_options: dict[str, Any] | None = None
+    audio_path: str | None = None
+    audio_duration_sec: float | None = Field(default=None, ge=0)
+    bg_video_path: str | None = None
+    export_preset: Literal["keep_original", "youtube_16_9", "tiktok_9_16"] | None = None
+    output_video_path: str | None = None
+
+
+class ProjectResponse(BaseModel):
+    id: str
+    title: str
+    status: str
+    current_step: int
+    story_source: str
+    prompt_text: str
+    story_text: str
+    word_count: int
+    llm_model: str | None
+    prompt_tokens: int
+    completion_tokens: int
+    tts_engine: str | None
+    tts_voice: str | None
+    tts_speed: float
+    tts_options: dict[str, Any]
+    audio_path: str | None
+    audio_duration_sec: float | None
+    bg_video_path: str | None
+    export_preset: str
+    output_video_path: str | None
+    created_at: str
+    updated_at: str
+
+
+class ProjectListResponse(BaseModel):
+    projects: list[ProjectResponse]
+
+
+class PreferenceValue(BaseModel):
+    value: Any
+
+
+class HealthResponse(BaseModel):
+    status: Literal["ok", "warning", "error"]
+    ram_available_mb: float
+    ram_total_mb: float
+    disk_free_mb: float
+    disk_total_mb: float
+    ffmpeg_ready: bool
+    ffmpeg_path: str | None
+    ollama_running: bool
+    ollama_model_ready: bool
+    ollama_model: str
+    warnings: list[str]
+
+
+class JobResponse(BaseModel):
+    job_id: str
+    project_id: str
+    job_type: str
+    trace_id: str
+    status: str
+    stage: str
+    progress: float
+    message_en: str
+    message_vi: str
+    result: dict[str, Any] | None = None
+    error: dict[str, Any] | None = None
+
+
+class StoryGenerateRequest(BaseModel):
+    prompt: str = Field(..., min_length=1, max_length=4000)
+    length: Literal["short", "medium", "long"] = "medium"
+    model: str | None = None
+
+
+class StoryTranscribeResponse(BaseModel):
+    text: str
+    language: str
+    duration_sec: float
+    model: str
+
+
+class StoryStatusResponse(BaseModel):
+    ollama_running: bool
+    ollama_model_ready: bool
+    ollama_model: str
+    stt_available: bool
+    whisper_model: str
+
+
+class NarratorSampleRequest(BaseModel):
+    engine: str
+    voice: str
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    options: dict[str, Any] = Field(default_factory=dict)
+    sample_text: str | None = Field(default=None, max_length=400)
+
+
+class NarratorSampleResponse(BaseModel):
+    audio_url: str
+    duration_sec: float
+    engine: str
+    voice: str
+    sample_text: str
+
+
+class NarratorGenerateRequest(BaseModel):
+    engine: str
+    voice: str
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
+class TTSEnginesResponse(BaseModel):
+    engines: list[dict[str, Any]]
+    default_tts_config: dict[str, Any] | None = None
+
+
+class BackgroundInfoResponse(BaseModel):
+    source: Literal["default", "custom"]
+    filename: str
+    preview_url: str
+    width: int
+    height: int
+    duration_sec: float
+    fps: float
+    codec: str
+    file_size_bytes: int
+    audio_duration_sec: float | None = None
+    loop_count: int
+    export_preset: Literal["keep_original", "youtube_16_9", "tiktok_9_16"]
+    output_ready: bool = False
+    output_url: str | None = None
+
+
+class VideoRenderRequest(BaseModel):
+    export_preset: Literal["keep_original", "youtube_16_9", "tiktok_9_16"] | None = None
+
+
+class StepTimingItem(BaseModel):
+    step_name: Literal["story", "narrator", "background", "render"]
+    duration_ms: int
+    runs: int
+    last_ended_at: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class OutputVideoInfo(BaseModel):
+    ready: bool
+    path: str | None = None
+    folder_path: str
+    stream_url: str | None = None
+    download_url: str | None = None
+    width: int | None = None
+    height: int | None = None
+    duration_sec: float | None = None
+    fps: float | None = None
+    file_size_bytes: int | None = None
+    export_preset: str
+
+
+class ProjectReportResponse(BaseModel):
+    project: ProjectResponse
+    steps: list[StepTimingItem]
+    total_duration_ms: int
+    ai_used: bool
+    llm_model: str | None
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    output_video: OutputVideoInfo
+
+
+class OpenFolderResponse(BaseModel):
+    opened: bool
+    folder_path: str
+    platform: str

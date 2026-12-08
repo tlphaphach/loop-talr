@@ -1,0 +1,122 @@
+# LoopTalr — User Walkthrough & Guide 🎙️🎬
+
+**Turn any story idea into a Vietnamese narrated YouTube or TikTok video — 100% offline, 100% free.**
+
+LoopTalr is built for Vietnamese storytellers and content creators who want a calm, distraction-free workspace to go from a rough story idea to a ready-to-upload narrated video—with **no subscriptions, no cloud uploads, and no lost progress**.
+
+---
+
+## Why Creators Love LoopTalr
+
+- **Zero Cost & Completely Offline**: Runs locally on your computer with free-tier AI, offline voice input, local Vietnamese Text-to-Speech, and FFmpeg video merging.
+- **Designed for Eye Comfort**: Warm, low-glare cream canvas (`#FFFDF5`), high-contrast deep indigo text (`#101028`), large readable `Be Vietnam Pro` typography, and comfortable `48px+` buttons.
+- **Never Lose Your Work**: Every edit, step change, and setting is automatically saved to your local library. Close the app mid-story and pick up right where you left off.
+- **Bilingual (`VI | EN`)**: Switch effortlessly between Vietnamese and English at any time from the top bar.
+
+---
+
+## Visual Tour
+
+### 1. Your Story Projects Dashboard
+
+When you open LoopTalr, you land on the **Projects Dashboard**—a clean home base for all your stories:
+
+![LoopTalr Projects Dashboard](screenshots/dashboard.png)
+
+**What you can do here:**
+- **Start a New Story**: Click **`+ New Project`** in the top-right corner to open a fresh 5-stage workspace.
+- **Check System Readiness**: The **`Offline Ready · RAM OK`** pill in the top bar gives you an instant green/amber/red health check. Click it anytime to inspect your available RAM, free disk space, FFmpeg status, and local AI model readiness.
+- **Switch Language (`VI | EN`)**: Toggle between **Vietnamese** and **English** with one click—your preference is remembered automatically.
+- **Track Every Story at a Glance**: Each project card displays its status (**Draft**, **In Progress**, or **Completed**), current word count (out of **5,000 words**), last active step, and last updated time.
+- **Resume, Rename, or Clean Up**:
+  - Click **`Resume`** (or **`View Report`** for completed videos) to jump straight back into your project.
+  - Use the **pencil icon** to rename a story inline, or the **trash icon** to delete a project along with its temporary files.
+
+---
+
+### 2. The 5-Stage Story Wizard
+
+Opening or creating a project brings you into the focused **5-Stage Wizard**, designed so you only see one clear task at a time:
+
+![LoopTalr 5-Stage Story Wizard](screenshots/wizard.png)
+
+**How the workspace helps you stay in flow:**
+1. **Inline Title & Auto-Save**: Click the pencil icon next to your project title to rename it anytime. The **`Auto-saved ✓`** badge in the top bar confirms your work is safely stored locally.
+2. **Step-by-Step Progress Bar**: Jump between stages (**1. Story → 2. Narrator → 3. Background → 4. Render → 5. Report**) or use **`Back`** / **`Continue to Next Step`** at the bottom of the card.
+3. **What Each Stage Does**:
+   - **Step 1 — Story (Live!)**:
+     - Switch between **Generate with AI (Offline)** (local Ollama `qwen2.5:3b`, downloaded on-demand on first AI run) and **Paste Pre-written Story**.
+     - Use **Voice Input · Offline** (`faster-whisper`) to dictate your story idea in Vietnamese directly from your microphone.
+     - Choose target length (**Short ~1,000w**, **Medium ~2,500w**, **Long ~4,500w**) and watch the story stream live into the high-contrast **Story Editor**.
+     - Track the live **5,000-word cap** with color-coded progress and automatic saving on every edit, then click **`Next: Narrator`**.
+   - **Step 2 — Narrator (Live!)**:
+     - **Auto-Remembered Settings**: Your preferred TTS engine, voice, reading speed, and options are saved globally and pre-filled automatically on every new or resumed project.
+     - **Swappable Vietnamese Engines**: **Piper TTS** (`Ready · Offline`), **VieNeu-TTS** (`Install / Optional`), **Valtec-TTS** (`Install / Optional`), and **Vbee TTS** (`Coming Soon`) managed by a Single-Model RAM Manager.
+     - **Hear Sample & Chunked Synthesis**: Preview a 15-word Vietnamese sample before clicking **`Confirm & Generate Narration`**, which synthesizes long-form stories (30–45 min safe) sentence-by-sentence to disk with live SSE progress and Under-the-Hood diagnostics.
+
+![LoopTalr Step 2 Narrator](screenshots/narrator.png)
+
+   - **Step 3 — Background (Live!)**:
+     - Preview the built-in talking-mascot loop (`1280×720`) or drag-and-drop your own custom background video (`.mp4`, `.mov`, `.mkv`, `.webm`), automatically validated with FFmpeg/FFprobe.
+     - See the exact loop multiplier needed to match your narration's playback duration.
+     - Pick an export preset: **Keep Original** (fastest stream-copy loop), **YouTube (16:9)** (`1920×1080` safe-contained with zero cropping), or **TikTok (9:16)** (`1080×1920` safe-contained vertical frame), then click **`Start Rendering Video`**.
+
+![LoopTalr Step 3 Background](screenshots/background.png)
+
+   - **Step 4 — Render (Live!)**:
+     - Track real-time **3-layer progress** via Server-Sent Events (SSE): overall percentage & elapsed timer, a 4-stage human-friendly checklist (*Validate inputs → Pre-frame safe aspect ratio → Loop & merge with FFmpeg → Verify final MP4*), and a collapsible **Under the Hood (Technical Log)** drawer with `trace_id`, FFmpeg speed/fps, RAM usage, and **Copy Diagnostic ID**.
+     - Preview your finished MP4 directly inside the bounded player when rendering completes.
+
+![LoopTalr Step 4 Render](screenshots/render.png)
+   - **Step 5 — Report (Live!)**:
+     - Inspect **Total Workflow Time**, **AI Tokens Used** (or `N/A (Pasted)` when pasted without AI), and **Final Video** summary cards (duration, file size, resolution, and export preset).
+     - View the **Per-Step Time Breakdown** across all four stages (*Story → Narrator → Background → Render*).
+     - Watch your finished MP4 inside the strictly bounded **Final Video Preview** player, copy the local file path, click **`Download MP4`**, or click **`Open Output Folder`** to jump directly to your project folder in Finder / Explorer / your file manager.
+     - Rework any earlier step, return to **Projects**, or start a **`+ New Project`**.
+
+![LoopTalr Step 5 Report](screenshots/report.png)
+
+---
+
+## Quick Start (Running Locally Today)
+
+> **Prerequisites**: Python 3.12+ (`.venv` configured) and Node.js.
+
+**Start both the backend and frontend in development mode:**
+```powershell
+.venv\Scripts\python.exe scripts\dev_start.py
+```
+Then open `http://localhost:5173` in your browser.
+
+**Or run the single-server production build:**
+```powershell
+cd frontend
+npm run build
+cd ..
+.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+Then open `http://127.0.0.1:8000` in your browser.
+
+**Zero-Terminal Desktop App (macOS `.dmg` / Windows `.msi` & `.zip`):**
+```powershell
+# Smoke-test the embedded desktop launcher
+.venv\Scripts\python.exe packaging\desktop_app.py --smoke-test
+
+# Build Windows portable .zip (and .msi if WiX v4 is installed)
+pip install -e ".[packaging]"
+.\packaging\build_windows.ps1
+```
+On macOS, run `bash packaging/build_macos_dmg.sh` to produce `dist/LoopTalr-macos.dmg`.
+
+---
+
+## Feature Roadmap
+
+| Phase | Milestone | Status |
+| --- | --- | --- |
+| **Phase 1** | Logo-Locked Visual Design System (`DESIGN.md` + 6 Stitch Screens) | **Live** |
+| **Phase 2** | Projects Dashboard, Auto-Save SQLite Persistence, VI/EN Toggle, Health Pill & 5-Stage Wizard Shell | **Live** |
+| **Phase 3** | Step 1: Offline AI Story Generation (`Ollama`) + Voice Input (`faster-whisper`) + 5,000-Word Editor | **Live** |
+| **Phase 4** | Step 2: Swappable Vietnamese TTS (`Piper`, `VieNeu-TTS`, `Valtec-TTS`) & Remembered Defaults | **Live** |
+| **Phase 5** | Step 3 & 4: Background Loop, Safe 16:9 / 9:16 Framing & Live SSE Render Progress | **Live** |
+| **Phase 6** | Step 5: Report Page & Zero-Terminal Desktop Installers (`.dmg`, `.msi`, `.zip`) | **Live** |

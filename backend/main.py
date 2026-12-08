@@ -1,0 +1,122 @@
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import AsyncIterator
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from backend.config import Settings
+from backend.core.errors import TraceIdMiddleware, register_exception_handlers
+from backend.core.health import HealthService
+from backend.core.jobs import JobManager
+from backend.core.storage import LocalStorageService
+from backend.db.database import Database
+from backend.db.repositories import PreferencesRepository, ProjectRepository
+from backend.logging_config import setup_logging
+from backend.providers.llm.ollama import OllamaLLMProvider
+from backend.providers.stt.faster_whisper import FasterWhisperSTTProvider
+from backend.providers.tts.manager import TTSManager
+from backend.providers.video.ffmpeg import FFmpegVideoComposer
+from backend.routers import events, health, narrator, preferences, projects, report, story, video
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    cfg = settings or Settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        cfg.data_dir.mkdir(parents=True, exist_ok=True)
+        setup_logging(cfg.logs_dir)
+
+        db = Database(cfg.db_path)
+        await db.connect()
+
+        storage = LocalStorageService(cfg.outputs_dir)
+        health_service = HealthService(
+            outputs_dir=cfg.outputs_dir,
+            ollama_base_url=cfg.ollama_base_url,
+            ollama_model=cfg.ollama_model,
+        )
+        jobs = JobManager()
+
+        app.state.settings = cfg
+        app.state.db = db
+        app.state.storage = storage
+        app.state.health = health_service
+        app.state.jobs = jobs
+        app.state.projects_repo = ProjectRepository(db, max_story_words=cfg.max_story_words)
+        app.state.prefs_repo = PreferencesRepository(db)
+        app.state.llm_provider = OllamaLLMProvider(
+            base_url=cfg.ollama_base_url,
+            default_model=cfg.ollama_model,
+        )
+        app.state.stt_provider = FasterWhisperSTTProvider(
+            model_size=cfg.whisper_model,
+            cache_dir=cfg.models_dir / "whisper",
+        )
+        tts_manager = TTSManager(models_dir=cfg.models_dir / "tts")
+        app.state.tts_manager = tts_manager
+        app.state.video_composer = FFmpegVideoComposer(ffmpeg_path=health_service._get_ffmpeg_path())
+
+        try:
+            yield
+        finally:
+            tts_manager.unload_all()
+            await db.close()
+
+    app = FastAPI(
+        title="LoopTalr API",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(TraceIdMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    register_exception_handlers(app)
+
+    app.include_router(health.router)
+    app.include_router(projects.router)
+    app.include_router(preferences.router)
+    app.include_router(events.router)
+    app.include_router(story.router)
+    app.include_router(narrator.router)
+    app.include_router(video.router)
+    app.include_router(report.router)
+
+    if cfg.assets_dir.exists():
+        app.mount("/brand-assets", StaticFiles(directory=str(cfg.assets_dir)), name="brand-assets")
+
+    dist_dir = cfg.frontend_dist_dir
+    if dist_dir.exists() and (dist_dir / "index.html").exists():
+        static_assets = dist_dir / "assets"
+        if static_assets.exists():
+            app.mount("/assets", StaticFiles(directory=str(static_assets)), name="frontend-static")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def serve_spa(full_path: str) -> FileResponse:
+            if full_path == "api" or full_path.startswith("api/"):
+                from fastapi import HTTPException
+
+                raise HTTPException(status_code=404, detail="API endpoint not found")
+            candidate = dist_dir / Path(full_path)
+            if full_path and candidate.is_file():
+                return FileResponse(candidate)
+            return FileResponse(dist_dir / "index.html")
+
+    return app
+
+
+app = create_app()

@@ -1,0 +1,342 @@
+﻿<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LoopTalr â€” Projects Dashboard</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "outline": "#7e7760",
+            "secondary-fixed": "#e2dfff",
+            "inverse-surface": "#30312c",
+            "primary-fixed-dim": "#e9c400",
+            "on-surface": "#1b1c17",
+            "on-error": "#ffffff",
+            "tertiary-fixed": "#dee0ff",
+            "primary-container": "#ffd820",
+            "on-primary": "#ffffff",
+            "on-surface-variant": "#4d4632",
+            "ink-muted": "#535070",
+            "tertiary-fixed-dim": "#bbc3ff",
+            "on-tertiary": "#ffffff",
+            "on-error-container": "#93000a",
+            "secondary-container": "#cecdff",
+            "on-secondary": "#ffffff",
+            "tertiary": "#4555b9",
+            "inverse-primary": "#e9c400",
+            "brand-amber": "#F8B008",
+            "surface-tint": "#705d00",
+            "surface-bright": "#fbf9f1",
+            "on-tertiary-container": "#4656ba",
+            "on-secondary-fixed": "#17173e",
+            "on-tertiary-fixed": "#000e5e",
+            "surface-container-low": "#f5f4ec",
+            "secondary-fixed-dim": "#c3c2f4",
+            "surface-card": "#FFFFFF",
+            "error": "#ba1a1a",
+            "on-background": "#1b1c17",
+            "surface-container": "#f0eee6",
+            "surface-variant": "#e4e3db",
+            "accent-periwinkle": "#6373D9",
+            "surface-container-high": "#eae8e0",
+            "outline-variant": "#d0c6ab",
+            "primary-fixed": "#ffe16e",
+            "surface-container-highest": "#e4e3db",
+            "on-primary-container": "#715e00",
+            "on-tertiary-fixed-variant": "#2b3ca0",
+            "bg-canvas": "#FFFDF5",
+            "surface-hero": "#FFF7D6",
+            "inverse-on-surface": "#f3f1e9",
+            "primary": "#705d00",
+            "error-container": "#ffdad6",
+            "secondary": "#5a5a86",
+            "logo-tile-dark": "#101028",
+            "ink-secondary": "#202048",
+            "on-primary-fixed": "#221b00",
+            "brand-yellow": "#FFD820",
+            "surface-container-lowest": "#ffffff",
+            "border-warm": "#EDE1B8",
+            "ink-primary": "#101028",
+            "tertiary-container": "#d5d8ff",
+            "on-secondary-container": "#565681",
+            "surface-dim": "#dcdad2",
+            "background": "#fbf9f1",
+            "on-secondary-fixed-variant": "#43436d",
+            "surface": "#fbf9f1",
+            "accent-coral": "#F83848",
+            "on-primary-fixed-variant": "#544600"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1.5rem",
+            "margin": "2rem",
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem",
+            "space-xl": "2.5rem",
+            "space-sm": "0.5rem"
+          },
+          "fontFamily": {
+            "body-md": ["Be Vietnam Pro"],
+            "headline-lg": ["Be Vietnam Pro"],
+            "body-lg": ["Be Vietnam Pro"],
+            "headline-sm": ["Be Vietnam Pro"],
+            "label-md": ["Be Vietnam Pro"],
+            "headline-md": ["Be Vietnam Pro"],
+            "caption": ["Be Vietnam Pro"],
+            "label-lg": ["Be Vietnam Pro"]
+          },
+          "fontSize": {
+            "body-md": ["16px", { "lineHeight": "1.5", "fontWeight": "400" }],
+            "headline-lg": ["32px", { "lineHeight": "1.2", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+            "body-lg": ["18px", { "lineHeight": "1.55", "fontWeight": "400" }],
+            "headline-sm": ["20px", { "lineHeight": "1.3", "fontWeight": "700" }],
+            "label-md": ["16px", { "lineHeight": "1.4", "fontWeight": "700" }],
+            "headline-md": ["28px", { "lineHeight": "1.25", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+            "caption": ["14px", { "lineHeight": "1.4", "fontWeight": "400" }],
+            "label-lg": ["18px", { "lineHeight": "1.4", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Be Vietnam Pro', sans-serif;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="bg-bg-canvas text-ink-primary min-h-screen antialiased selection:bg-brand-yellow selection:text-ink-primary">
+<!-- Top Navigation Bar -->
+<header class="sticky top-0 z-30 w-full bg-surface-container-lowest border-b border-border-warm">
+<div class="flex justify-between items-center w-full px-8 py-4 max-w-7xl mx-auto">
+<!-- Left: 40x40px squircle logo slot + bold LoopTalr wordmark -->
+<a class="flex items-center gap-3 group focus:outline-none" href="#">
+<div class="w-10 h-10 rounded-xl bg-gradient-to-br from-logo-tile-dark to-ink-secondary flex items-center justify-center shadow-sm transition-transform duration-200 group-hover:scale-105">
+<svg aria-hidden="true" fill="none" height="20" viewbox="0 0 24 24" width="20">
+<path d="M7 5.5C7 4.67157 7.91632 4.17107 8.61538 4.61593L19.1154 11.2977C19.764 11.7105 19.764 12.6531 19.1154 13.0659L8.61538 19.7477C7.91632 20.1926 7 19.6921 7 18.8636V5.5Z" fill="#FFD820"></path>
+<circle cx="17.5" cy="6.5" fill="#F83848" r="2.5"></circle>
+</svg>
+</div>
+<span class="font-headline-md text-headline-md text-ink-primary tracking-tight">LoopTalr</span>
+</a>
+<!-- Right: Language toggle, Offline status pill, + New Project CTA -->
+<div class="flex items-center gap-4">
+<button class="h-10 px-4 rounded-full bg-surface-card border border-border-warm text-ink-primary font-label-md text-label-md hover:bg-surface-container-low transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-brand-yellow" id="lang-toggle" type="button">
+          VI | EN
+        </button>
+<div class="hidden sm:flex items-center gap-2 h-10 px-4 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-md text-label-md">
+<span class="w-2.5 h-2.5 rounded-full bg-accent-periwinkle"></span>
+<span>Offline Ready Â· RAM OK</span>
+</div>
+<button class="h-12 px-6 rounded-xl bg-brand-yellow hover:bg-brand-amber text-ink-primary font-label-lg text-label-lg flex items-center justify-center transition-all duration-200 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-ink-primary shadow-sm" type="button">
+          + New Project
+        </button>
+</div>
+</div>
+</header>
+<!-- Main Content -->
+<main class="max-w-7xl mx-auto px-8 py-8 space-y-8">
+<!-- Hero Banner -->
+<section class="relative overflow-hidden rounded-3xl bg-surface-hero border border-primary-fixed p-8 flex items-center justify-between">
+<div class="flex items-center gap-6 relative z-10">
+<!-- 72x72px cosmic-navy squircle logo slot -->
+<div class="w-[72px] h-[72px] shrink-0 rounded-2xl bg-gradient-to-br from-logo-tile-dark to-ink-secondary flex items-center justify-center shadow-md">
+<svg aria-hidden="true" fill="none" height="34" viewbox="0 0 24 24" width="34">
+<path d="M7 5.5C7 4.67157 7.91632 4.17107 8.61538 4.61593L19.1154 11.2977C19.764 11.7105 19.764 12.6531 19.1154 13.0659L8.61538 19.7477C7.91632 20.1926 7 19.6921 7 18.8636V5.5Z" fill="#FFD820"></path>
+<circle cx="17.5" cy="6.5" fill="#F83848" r="2.5"></circle>
+</svg>
+</div>
+<div class="space-y-1">
+<h1 class="font-headline-md text-headline-md text-ink-primary">Your Story Projects</h1>
+<p class="font-body-lg text-body-lg text-ink-muted">Pick up right where you left off or start a new audio story.</p>
+</div>
+</div>
+<!-- Right edge: Subtle 4-point #FFD820 sparkle & minimal filmstrip perforation accent -->
+<div aria-hidden="true" class="hidden md:flex items-center gap-5 relative z-10 opacity-80">
+<svg fill="none" height="28" viewbox="0 0 28 28" width="28">
+<path d="M14 0L16.8 11.2L28 14L16.8 16.8L14 28L11.2 16.8L0 14L11.2 11.2L14 0Z" fill="#FFD820"></path>
+</svg>
+<div class="flex flex-col gap-2 py-2 px-2.5 rounded-xl border border-primary-fixed bg-surface-card/60">
+<span class="w-2.5 h-2 rounded-sm bg-brand-amber/60"></span>
+<span class="w-2.5 h-2 rounded-sm bg-brand-amber/60"></span>
+<span class="w-2.5 h-2 rounded-sm bg-brand-amber/60"></span>
+<span class="w-2.5 h-2 rounded-sm bg-brand-amber/60"></span>
+</div>
+</div>
+</section>
+<!-- 3x2 Grid of 6 Project Cards -->
+<section aria-label="Story Projects" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter">
+<!-- Card 1 -->
+<article class="bg-surface-card rounded-2xl border border-border-warm p-6 shadow-[0_4px_16px_rgba(16,16,40,0.05)] flex flex-col justify-between gap-6 transition-all duration-200 hover:-translate-y-0.5">
+<div class="space-y-4">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center px-3.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-caption text-caption font-bold">
+              Completed
+            </span>
+<span class="material-symbols-outlined text-ink-muted text-[22px]" data-icon="menu_book">menu_book</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-ink-primary">Chuyá»‡n Cá»• TÃ­ch ÄÃªm Khuya</h2>
+<div class="space-y-2 pt-1 border-t border-border-warm/60">
+<div class="flex items-center justify-between font-body-md text-body-md">
+<span class="text-ink-muted">Word count</span>
+<span class="text-ink-primary font-label-md text-label-md">4,850 / 5,000 words</span>
+</div>
+<div class="flex items-center justify-between font-body-md text-body-md">
+<span class="text-ink-muted">Last step</span>
+<span class="text-ink-primary font-label-md text-label-md">Step 4: Exported</span>
+</div>
+</div>
+</div>
+<button class="w-full h-12 rounded-xl bg-surface-card border border-border-warm text-ink-primary font-label-md text-label-md hover:bg-surface-container-low transition-all duration-200 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-brand-yellow" type="button">
+          View Report
+        </button>
+</article>
+<!-- Card 2 -->
+<article class="bg-surface-card rounded-2xl border border-border-warm p-6 shadow-[0_4px_16px_rgba(16,16,40,0.05)] flex flex-col justify-between gap-6 transition-all duration-200 hover:-translate-y-0.5">
+<div class="space-y-4">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center px-3.5 py-1 rounded-full bg-surface-hero text-ink-primary border border-brand-amber font-caption text-caption font-bold">
+              Narrated
+            </span>
+<span class="material-symbols-outlined text-ink-muted text-[22px]" data-icon="menu_book">menu_book</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-ink-primary">Truyá»‡n Ngá»§ Ngon Cho BÃ©</h2>
+<div class="space-y-2 pt-1 border-t border-border-warm/60">
+<div class="flex items-center justify-between font-body-md text-body-md">
+<span class="text-ink-muted">Word count</span>
+<span class="text-ink-primary font-label-md text-label-md">3,420 / 5,000 words</span>
+</div>
+<div class="flex items-center justify-between font-body-md text-body-md">
+<span class="text-ink-muted">Last step</span>
+<span class="text-ink-primary font-label-md text-label-md">Step 3: Background</span>
+</div>
+</div>
+</div>
+<button class="w-full h-12 rounded-xl bg-brand-yellow hover:bg-brand-amber text-ink-primary font-label-md text-label-md transition-all duration-200 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-ink-primary" type="button">
+          Resume
+        </button>
+</article>
+<!-- Card 3 -->
+<article class="bg-surface-card rounded-2xl border border-border-warm p-6 shadow-[0_4px_16px_rgba(16,16,40,0.05)] flex flex-col justify-between gap-6 transition-all duration-200 hover:-translate-y-0.5">
+<div class="space-y-4">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-error-container text-on-error-container font-caption text-caption font-bold">
+<span class="w-2 h-2 rounded-full bg-accent-coral"></span>
+              Draft
+            </span>
+<span class="material-symbols-outlined text-ink-muted text-[22px]" data-icon="menu_book">menu_book</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-ink-primary">Ká»ƒ Chuyá»‡n DÃ¢n Gian</h2>
+<div class="space-y-2 pt-1 border-t border-border-warm/60">
+<div class="flex items-center justify-between font-body-md text-body-md">
+<span class="text-ink-muted">Word count</span>
+<span class="text-ink-primary font-label-md text-label-md">1,280 / 5,000 words</span>
+</div>
+<div class="flex items-center justify-between font-body-md text-body-md">
+<span class="text-ink-muted">Last step</span>
+<span class="text-ink-primary font-label-md text-label-md">Step 1: Script</span>
+</div>
+</div>
+</div>
+<button class="w-full h-12 rounded-xl bg-brand-yellow hover:bg-brand-amber text-ink-primary font-label-md text-label-md transition-all duration-200 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-ink-primary" type="button">
+          Resume
+        </button>
+</article>
+<!-- Card 4 -->
+<article class="bg-surface-card rounded-2xl border border-border-warm p-6 shadow-[0_4px_16px_rgba(16,16,40,0.05)] flex flex-col justify-between gap-6 transition-all duration-200 hover:-translate-y-0.5">
+<div class="space-y-4">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center px-3.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-caption text-caption font-bold">
+              Completed
+            </span>
+<span class="material-symbols-outlined text-ink-muted text-[22px]" data-icon="menu_book">menu_book</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-ink-primary">Sá»± TÃ­ch Tráº§u Cau</h2>
+<div class="space-y-2 pt-1 border-t border-border-warm/60">
+<div class="flex items-center justify-between font-body-md text-body-md">
+<span class="text-ink-muted">Word count</span>
+<span class="text-ink-primary font-label-md text-label-md">5,000 / 5,000 words</span>
+</div>
+<div class="flex items-center justify-between font-body-md text-body-md">
+<span class="text-ink-muted">Last step</span>
+<span class="text-ink-primary font-label-md text-label-md">Step 4: Exported</span>
+</div>
+</div>
+</div>
+<button class="w-full h-12 rounded-xl bg-surface-card border border-border-warm text-ink-primary font-label-md text-label-md hover:bg-surface-container-low transition-all duration-200 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-brand-yellow" type="button">
+          View Report
+        </button>
+</article>
+<!-- Card 5 -->
+<article class="bg-surface-card rounded-2xl border border-border-warm p-6 shadow-[0_4px_16px_rgba(16,16,40,0.05)] flex flex-col justify-between gap-6 transition-all duration-200 hover:-translate-y-0.5">
+<div class="space-y-4">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center px-3.5 py-1 rounded-full bg-surface-hero text-ink-primary border border-brand-amber font-caption text-caption font-bold">
+              Narrated
+            </span>
+<span class="material-symbols-outlined text-ink-muted text-[22px]" data-icon="menu_book">menu_book</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-ink-primary">ChÃº Cuá»™i Cung TrÄƒng</h2>
+<div class="space-y-2 pt-1 border-t border-border-warm/60">
+<div class="flex items-center justify-between font-body-md text-body-md">
+<span class="text-ink-muted">Word count</span>
+<span class="text-ink-primary font-label-md text-label-md">2,940 / 5,000 words</span>
+</div>
+<div class="flex items-center justify-between font-body-md text-body-md">
+<span class="text-ink-muted">Last step</span>
+<span class="text-ink-primary font-label-md text-label-md">Step 2: Voiceover</span>
+</div>
+</div>
+</div>
+<button class="w-full h-12 rounded-xl bg-brand-yellow hover:bg-brand-amber text-ink-primary font-label-md text-label-md transition-all duration-200 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-ink-primary" type="button">
+          Resume
+        </button>
+</article>
+<!-- Card 6 -->
+<article class="bg-surface-card rounded-2xl border border-border-warm p-6 shadow-[0_4px_16px_rgba(16,16,40,0.05)] flex flex-col justify-between gap-6 transition-all duration-200 hover:-translate-y-0.5">
+<div class="space-y-4">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-error-container text-on-error-container font-caption text-caption font-bold">
+<span class="w-2 h-2 rounded-full bg-accent-coral"></span>
+              Draft
+            </span>
+<span class="material-symbols-outlined text-ink-muted text-[22px]" data-icon="menu_book">menu_book</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-ink-primary">Táº¥m CÃ¡m Thá»i Hiá»‡n Äáº¡i</h2>
+<div class="space-y-2 pt-1 border-t border-border-warm/60">
+<div class="flex items-center justify-between font-body-md text-body-md">
+<span class="text-ink-muted">Word count</span>
+<span class="text-ink-primary font-label-md text-label-md">860 / 5,000 words</span>
+</div>
+<div class="flex items-center justify-between font-body-md text-body-md">
+<span class="text-ink-muted">Last step</span>
+<span class="text-ink-primary font-label-md text-label-md">Step 1: Script</span>
+</div>
+</div>
+</div>
+<button class="w-full h-12 rounded-xl bg-brand-yellow hover:bg-brand-amber text-ink-primary font-label-md text-label-md transition-all duration-200 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-ink-primary" type="button">
+          Resume
+        </button>
+</article>
+</section>
+</main>
+</body></html>

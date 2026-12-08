@@ -1,0 +1,120 @@
+name: Build & Package Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Run pytest
+        run: pytest -v
+      - name: Typecheck & build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm run build
+
+  package-macos:
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Python + packaging dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[packaging]"
+      - name: Build macOS .dmg
+        run: bash packaging/build_macos_dmg.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LoopTalr-macos-dmg
+          path: dist/LoopTalr-macos.dmg
+
+  package-windows:
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Python + packaging dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[packaging]"
+      - name: Install WiX v4 CLI
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix
+          "$HOME/.dotnet/tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build Windows portable .zip and .msi
+        shell: pwsh
+        run: ./packaging/build_windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LoopTalr-windows
+          path: |
+            dist/LoopTalr-windows-portable.zip
+            dist/LoopTalr-windows.msi
+          if-no-files-found: error
+
+  publish-release:
+    needs: [package-macos, package-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Stage versioned release assets & checksums
+        id: stage
+        run: |
+          VERSION="${GITHUB_REF_NAME}"
+          mkdir -p release-final
+          cp artifacts/LoopTalr-macos-dmg/LoopTalr-macos.dmg "release-final/LoopTalr-${VERSION}-macos-arm64.dmg"
+          cp artifacts/LoopTalr-windows/LoopTalr-windows-portable.zip "release-final/LoopTalr-${VERSION}-windows-x64-portable.zip"
+          cp artifacts/LoopTalr-windows/LoopTalr-windows.msi "release-final/LoopTalr-${VERSION}-windows-x64.msi"
+          (cd release-final && sha256sum LoopTalr-* > SHA256SUMS.txt)
+          if [[ "${VERSION}" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create Draft GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          prerelease: ${{ steps.stage.outputs.prerelease }}
+          name: "LoopTalr ${{ github.ref_name }}"
+          generate_release_notes: true
+          files: release-final/*

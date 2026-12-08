@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="LoopTalr"
+    Manufacturer="LoopTalr"
+    Version="0.1.0"
+    UpgradeCode="9f432c8e-52f8-4f8b-9f1f-23e8f19c91a1"
+    Scope="perUser">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of LoopTalr is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="LoopTalr">
+        <Files Include="$(var.SourceDir)\**" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="LoopTalr" />
+    </StandardDirectory>
+
+    <Component Id="StartMenuShortcutComponent" Directory="ApplicationProgramsFolder" Guid="4f01d8f4-4c8d-46bb-b55a-019cf49341d2">
+      <Shortcut
+        Id="LoopTalrStartShortcut"
+        Name="LoopTalr"
+        Description="Offline Vietnamese Audio-Story Video Pipeline"
+        Target="[INSTALLFOLDER]LoopTalr.exe"
+        WorkingDirectory="INSTALLFOLDER" />
+      <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\LoopTalr" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Feature Id="MainFeature" Title="LoopTalr" Level="1">
+      <ComponentRef Id="StartMenuShortcutComponent" />
+    </Feature>
+  </Package>
+</Wix>
