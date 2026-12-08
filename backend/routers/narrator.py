@@ -104,6 +104,9 @@ async def synthesize_narrator_sample(
     )
 
     async with jobs.heavy_job_semaphore:
+        llm_provider = getattr(request.app.state, "llm_provider", None)
+        if llm_provider is not None and hasattr(llm_provider, "unload"):
+            await llm_provider.unload()
         wav_path, duration, used_text = await tts_manager.synthesize_sample(
             project_id=project_id,
             engine_id=payload.engine,
@@ -169,6 +172,9 @@ async def generate_full_narration(
     ffmpeg_path = health._get_ffmpeg_path()
 
     async def _run_synthesis() -> dict[str, Any]:
+        llm_provider = getattr(request.app.state, "llm_provider", None)
+        if llm_provider is not None and hasattr(llm_provider, "unload"):
+            await llm_provider.unload()
         started_iso = datetime.now(timezone.utc).isoformat()
         started_perf = time.perf_counter()
 

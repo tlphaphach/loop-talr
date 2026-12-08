@@ -61,6 +61,7 @@ export function StoryStep({
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [statusProgress, setStatusProgress] = useState<number | null>(null);
 
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -228,6 +229,7 @@ export function StoryStep({
       abortRef.current?.abort();
       setIsGenerating(false);
       setStatusMessage(null);
+      setStatusProgress(null);
       return;
     }
 
@@ -240,6 +242,7 @@ export function StoryStep({
     onError(null);
     setIsGenerating(true);
     setStatusMessage(t("story.generating"));
+    setStatusProgress(5);
     setStoryText("");
 
     const controller = new AbortController();
@@ -252,6 +255,7 @@ export function StoryStep({
         {
           onStatus: (ev) => {
             setStatusMessage(lang === "vi" ? ev.message_vi : ev.message_en);
+            setStatusProgress(typeof ev.progress === "number" ? ev.progress : null);
           },
           onChunk: (ev) => {
             setStoryText((prev) => prev + ev.text);
@@ -277,6 +281,7 @@ export function StoryStep({
       abortRef.current = null;
       setIsGenerating(false);
       setStatusMessage(null);
+      setStatusProgress(null);
     }
   };
 
@@ -462,6 +467,14 @@ export function StoryStep({
                 </>
               )}
             </button>
+            {isGenerating && statusProgress !== null && (
+              <div className="w-full h-2 rounded-full bg-hero overflow-hidden">
+                <div
+                  className="h-full bg-periwinkle transition-all duration-300"
+                  style={{ width: `${Math.max(2, Math.min(100, statusProgress))}%` }}
+                />
+              </div>
+            )}
             <p className="text-xs text-ink-muted text-center">{t("story.ollamaHint")}</p>
           </div>
         </section>

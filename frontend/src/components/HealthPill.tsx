@@ -107,12 +107,16 @@ export function HealthPill() {
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-ink-muted">{t("health.ollama")}</span>
+                <span className="text-ink-muted">{t("health.aiEngine")}</span>
                 <span className="font-bold text-ink">
                   {health.ollama_running
                     ? health.ollama_model_ready
-                      ? t("health.modelReady")
+                      ? t("health.ollamaReady")
                       : t("health.modelMissing")
+                    : health.llm_runtime_ready && health.llm_model_ready
+                    ? t("health.managedReady")
+                    : health.llm_on_demand_supported
+                    ? t("health.downloadsOnFirstUse")
                     : t("health.stoppedLabel")}
                 </span>
               </div>

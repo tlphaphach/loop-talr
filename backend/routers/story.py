@@ -42,10 +42,15 @@ async def get_story_status(request: Request) -> StoryStatusResponse:
     health = request.app.state.health
     stt = request.app.state.stt_provider
     ollama = await health._check_ollama()
+    llm_status = health.get_llm_status(ollama)
     return StoryStatusResponse(
         ollama_running=ollama["running"],
         ollama_model_ready=ollama["model_ready"],
         ollama_model=ollama["model"],
+        llm_backend=llm_status["llm_backend"],
+        llm_runtime_ready=llm_status["llm_runtime_ready"],
+        llm_model_ready=llm_status["llm_model_ready"],
+        llm_on_demand_supported=llm_status["llm_on_demand_supported"],
         stt_available=stt.is_available(),
         whisper_model=stt.model_size,
     )

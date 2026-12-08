@@ -55,6 +55,10 @@ export interface HealthStatus {
   ollama_running: boolean;
   ollama_model_ready: boolean;
   ollama_model: string;
+  llm_backend?: "ollama" | "managed";
+  llm_runtime_ready?: boolean;
+  llm_model_ready?: boolean;
+  llm_on_demand_supported?: boolean;
   warnings: string[];
 }
 
@@ -73,6 +77,10 @@ export interface StoryStatus {
   ollama_running: boolean;
   ollama_model_ready: boolean;
   ollama_model: string;
+  llm_backend?: "ollama" | "managed";
+  llm_runtime_ready?: boolean;
+  llm_model_ready?: boolean;
+  llm_on_demand_supported?: boolean;
   stt_available: boolean;
   whisper_model: string;
 }

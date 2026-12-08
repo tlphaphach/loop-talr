@@ -45,7 +45,7 @@ Opening or creating a project brings you into the focused **5-Stage Wizard**, de
 2. **Step-by-Step Progress Bar**: Jump between stages (**1. Story → 2. Narrator → 3. Background → 4. Render → 5. Report**) or use **`Back`** / **`Continue to Next Step`** at the bottom of the card.
 3. **What Each Stage Does**:
    - **Step 1 — Story (Live!)**:
-     - Switch between **Generate with AI (Offline)** (local Ollama `qwen2.5:3b`, downloaded on-demand on first AI run) and **Paste Pre-written Story**.
+     - Switch between **Generate with AI (Offline)** (zero-setup built-in `llama-server` + `Qwen2.5-3B-Instruct-Q4_K_M` downloaded on-demand on first AI run on Windows & macOS, or local Ollama if already running) and **Paste Pre-written Story**.
      - Use **Voice Input · Offline** (`faster-whisper`) to dictate your story idea in Vietnamese directly from your microphone.
      - Choose target length (**Short ~1,000w**, **Medium ~2,500w**, **Long ~4,500w**) and watch the story stream live into the high-contrast **Story Editor**.
      - Track the live **5,000-word cap** with color-coded progress and automatic saving on every edit, then click **`Next: Narrator`**.

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
@@ -92,10 +93,10 @@ def setup_logging(logs_dir: Path, level: int = logging.INFO) -> None:
     )
     file_handler.setLevel(level)
     file_handler.setFormatter(formatter)
-
-    stream_handler = logging.StreamHandler()
-    stream_handler.setLevel(level)
-    stream_handler.setFormatter(formatter)
-
     root_logger.addHandler(file_handler)
-    root_logger.addHandler(stream_handler)
+
+    if sys.stderr is not None:
+        stream_handler = logging.StreamHandler()
+        stream_handler.setLevel(level)
+        stream_handler.setFormatter(formatter)
+        root_logger.addHandler(stream_handler)

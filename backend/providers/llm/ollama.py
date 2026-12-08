@@ -7,25 +7,11 @@ from typing import AsyncIterator
 import httpx
 
 from backend.core.errors import AppError
-from backend.providers.llm.base import LLMChunk
+from backend.providers.llm.base import LENGTH_TARGETS, LLMChunk, build_vietnamese_story_prompt
 
 logger = logging.getLogger("looptalr.llm.ollama")
 
-LENGTH_TARGETS: dict[str, int] = {
-    "short": 1000,
-    "medium": 2500,
-    "long": 4500,
-}
-
-
-def _build_system_prompt(target_words: int, max_words: int) -> str:
-    return (
-        "Bạn là một nhà văn kể chuyện tiếng Việt giàu cảm xúc, chuyên viết truyện để đọc thành tiếng (audio story). "
-        f"Hãy viết một câu chuyện hoàn chỉnh bằng tiếng Việt tự nhiên, mạch lạc, độ dài khoảng {target_words} từ "
-        f"(tuyệt đối không vượt quá {max_words} từ). "
-        "Chỉ xuất ra nội dung truyện thuần túy theo từng đoạn văn mượt mà; không dùng tiêu đề markdown (#), "
-        "không dùng gạch đầu dòng hay lời bình luận ngoài lề."
-    )
+_build_system_prompt = build_vietnamese_story_prompt
 
 
 class OllamaLLMProvider:
@@ -193,3 +179,7 @@ class OllamaLLMProvider:
                 suggestion_en="Ensure Ollama is running and try generating again.",
                 suggestion_vi="Đảm bảo Ollama vẫn đang chạy và thử tạo lại.",
             ) from exc
+
+    async def unload(self) -> None:
+        """Ollama manages its own server lifecycle."""
+        return None

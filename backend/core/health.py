@@ -20,10 +20,17 @@ OLLAMA_CACHE_TTL_SEC = 15.0
 class HealthService:
     """Fast (<200 ms) system health & pre-flight resource guardrails."""
 
-    def __init__(self, outputs_dir: Path, ollama_base_url: str, ollama_model: str) -> None:
+    def __init__(
+        self,
+        outputs_dir: Path,
+        ollama_base_url: str,
+        ollama_model: str,
+        managed_llm: Any = None,
+    ) -> None:
         self.outputs_dir = outputs_dir
         self.ollama_base_url = ollama_base_url.rstrip("/")
         self.ollama_model = ollama_model
+        self.managed_llm = managed_llm
         self._ffmpeg_path: str | None = None
         self._ffmpeg_checked = False
         self._ollama_cache: dict[str, Any] | None = None
@@ -114,10 +121,31 @@ class HealthService:
                 details=snap,
             )
 
+    def get_llm_status(self, ollama: dict[str, Any]) -> dict[str, Any]:
+        managed_status = (
+            self.managed_llm.get_status()
+            if self.managed_llm is not None and hasattr(self.managed_llm, "get_status")
+            else {"runtime_ready": False, "model_ready": False}
+        )
+        if ollama["running"]:
+            return {
+                "llm_backend": "ollama",
+                "llm_runtime_ready": True,
+                "llm_model_ready": bool(ollama["model_ready"]),
+                "llm_on_demand_supported": True,
+            }
+        return {
+            "llm_backend": "managed",
+            "llm_runtime_ready": bool(managed_status.get("runtime_ready", False)),
+            "llm_model_ready": bool(managed_status.get("model_ready", False)),
+            "llm_on_demand_supported": True,
+        }
+
     async def get_health(self) -> dict[str, Any]:
         snap = self.get_resource_snapshot()
         ffmpeg_path = self._get_ffmpeg_path()
         ollama = await self._check_ollama()
+        llm_status = self.get_llm_status(ollama)
 
         warnings: list[str] = []
         status = "ok"
@@ -153,5 +181,6 @@ class HealthService:
             "ollama_running": ollama["running"],
             "ollama_model_ready": ollama["model_ready"],
             "ollama_model": ollama["model"],
+            **llm_status,
             "warnings": warnings,
         }

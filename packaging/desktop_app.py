@@ -39,6 +39,7 @@ def start_backend_server(
         port=port,
         log_level="warning",
         access_log=False,
+        log_config=None,
     )
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, name="looptalr-api", daemon=True)

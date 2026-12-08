@@ -17,6 +17,8 @@ from backend.core.storage import LocalStorageService
 from backend.db.database import Database
 from backend.db.repositories import PreferencesRepository, ProjectRepository
 from backend.logging_config import setup_logging
+from backend.providers.llm.auto import AutoLLMProvider
+from backend.providers.llm.llama_server import ManagedLlamaServerProvider
 from backend.providers.llm.ollama import OllamaLLMProvider
 from backend.providers.stt.faster_whisper import FasterWhisperSTTProvider
 from backend.providers.tts.manager import TTSManager
@@ -36,10 +38,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await db.connect()
 
         storage = LocalStorageService(cfg.outputs_dir)
+        ollama_provider = OllamaLLMProvider(
+            base_url=cfg.ollama_base_url,
+            default_model=cfg.ollama_model,
+        )
+        managed_llm = ManagedLlamaServerProvider(
+            data_dir=cfg.data_dir,
+            release_tag=cfg.llama_cpp_release,
+            model_filename=cfg.llama_model_filename,
+            model_url=cfg.llama_model_url,
+            idle_timeout_sec=cfg.llama_idle_timeout_sec,
+            default_model=cfg.ollama_model,
+        )
+        llm_provider = AutoLLMProvider(
+            ollama_provider=ollama_provider,
+            managed_provider=managed_llm,
+            backend_mode=cfg.llm_backend,
+        )
         health_service = HealthService(
             outputs_dir=cfg.outputs_dir,
             ollama_base_url=cfg.ollama_base_url,
             ollama_model=cfg.ollama_model,
+            managed_llm=managed_llm,
         )
         jobs = JobManager()
 
@@ -50,10 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.jobs = jobs
         app.state.projects_repo = ProjectRepository(db, max_story_words=cfg.max_story_words)
         app.state.prefs_repo = PreferencesRepository(db)
-        app.state.llm_provider = OllamaLLMProvider(
-            base_url=cfg.ollama_base_url,
-            default_model=cfg.ollama_model,
-        )
+        app.state.llm_provider = llm_provider
         app.state.stt_provider = FasterWhisperSTTProvider(
             model_size=cfg.whisper_model,
             cache_dir=cfg.models_dir / "whisper",
@@ -65,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await llm_provider.unload()
             tts_manager.unload_all()
             await db.close()
 

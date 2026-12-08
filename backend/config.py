@@ -39,6 +39,14 @@ class Settings(BaseSettings):
     data_dir: Path = Field(default_factory=get_default_data_dir)
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:3b"
+    llm_backend: str = "auto"
+    llama_cpp_release: str = "latest"
+    llama_model_filename: str = "qwen2.5-3b-instruct-q4_k_m.gguf"
+    llama_model_url: str = (
+        "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/"
+        "qwen2.5-3b-instruct-q4_k_m.gguf"
+    )
+    llama_idle_timeout_sec: int = 300
     whisper_model: str = "base"
     max_story_words: int = 5000
     host: str = "127.0.0.1"
@@ -59,6 +67,10 @@ class Settings(BaseSettings):
     @property
     def models_dir(self) -> Path:
         return self.data_dir / "models"
+
+    @property
+    def bin_dir(self) -> Path:
+        return self.data_dir / "bin"
 
     @property
     def assets_dir(self) -> Path:

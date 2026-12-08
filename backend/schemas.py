@@ -75,6 +75,10 @@ class HealthResponse(BaseModel):
     ollama_running: bool
     ollama_model_ready: bool
     ollama_model: str
+    llm_backend: Literal["ollama", "managed"] = "managed"
+    llm_runtime_ready: bool = False
+    llm_model_ready: bool = False
+    llm_on_demand_supported: bool = True
     warnings: list[str]
 
 
@@ -109,6 +113,10 @@ class StoryStatusResponse(BaseModel):
     ollama_running: bool
     ollama_model_ready: bool
     ollama_model: str
+    llm_backend: Literal["ollama", "managed"] = "managed"
+    llm_runtime_ready: bool = False
+    llm_model_ready: bool = False
+    llm_on_demand_supported: bool = True
     stt_available: bool
     whisper_model: str
 

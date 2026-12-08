@@ -168,6 +168,8 @@ async def test_story_generate_caps_at_5000_words(client: httpx.AsyncClient) -> N
 
 
 async def test_story_generate_ollama_unavailable_returns_sse_error(client: httpx.AsyncClient) -> None:
+    app = client._test_app  # type: ignore[attr-defined]
+    app.state.llm_provider.backend_mode = "ollama"
     created = (await client.post("/api/projects", json={"title": "Offline Ollama Test"})).json()
     project_id = created["id"]
 
