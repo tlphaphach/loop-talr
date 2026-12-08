@@ -93,6 +93,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v7
         with:
           path: artifacts
@@ -110,11 +113,29 @@ jobs:
           else
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Prepare release notes
+        run: |
+          VERSION="${GITHUB_REF_NAME}"
+          DATE_UTC="$(date -u +%Y-%m-%d)"
+          NOTES_FILE="docs/releases/${VERSION}.md"
+          if [[ -f "${NOTES_FILE}" ]]; then
+            cp "${NOTES_FILE}" release-body.md
+          else
+            PREV_TAG="$(git tag --sort=-v:refname | grep -E '^v' | grep -vxF "${VERSION}" | head -n 1 || true)"
+            cp ".agents/skills/release-process/resources/release-notes-template.md" release-body.md
+            sed -i "s/vX\.Y\.Z/${VERSION}/g; s/YYYY-MM-DD/${DATE_UTC}/g" release-body.md
+            if [[ -n "${PREV_TAG}" ]]; then
+              sed -i "s|compare/vPREV\.\.\.${VERSION}|compare/${PREV_TAG}...${VERSION}|g" release-body.md
+            else
+              sed -i "s|https://github.com/tlphaphach/loop-talr/compare/vPREV\.\.\.${VERSION}|https://github.com/tlphaphach/loop-talr/commits/${VERSION}|g" release-body.md
+            fi
+          fi
       - name: Create Draft GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           draft: true
           prerelease: ${{ steps.stage.outputs.prerelease }}
           name: "LoopTalr ${{ github.ref_name }}"
-          generate_release_notes: true
+          body_path: release-body.md
+          generate_release_notes: false
           files: release-final/*

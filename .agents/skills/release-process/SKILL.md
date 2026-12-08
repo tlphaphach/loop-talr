@@ -62,6 +62,7 @@ Verify no stale version strings remain by searching for the previous version acr
 ## 3. Release Note Format & Review Gate
 
 - Use [resources/release-notes-template.md](./resources/release-notes-template.md) for every release so structure, download tables, checksum commands, and changelog links remain consistent.
+- Save the approved notes to `docs/releases/vX.Y.Z.md` before tagging; `.github/workflows/build-release.yml` automatically uses `docs/releases/vX.Y.Z.md` as the Draft GitHub Release body (or falls back to rendering the template).
 - **Mandatory Human Review Gate**: Always draft the release notes from the template and present them to the user for review and finalization **before** publishing the GitHub Release.
 
 ---
@@ -77,9 +78,9 @@ CI workflow: `.github/workflows/build-release.yml` (triggers on `push.tags: ["v*
 | `verify` | `ubuntu-latest` | `pytest -v`, `npm ci`, `npx tsc --noEmit`, `npm run build` | *(gate only)* | — |
 | `package-macos` | `macos-latest` | `bash packaging/build_macos_dmg.sh` | `LoopTalr-vX.Y.Z-macos-arm64.dmg` | `dist/LoopTalr-macos.dmg` |
 | `package-windows` | `windows-latest` | Install WiX v5 (`dotnet tool install --global wix --version 5.0.2`) + `./packaging/build_windows.ps1` | `LoopTalr-vX.Y.Z-windows-x64-portable.zip`, `LoopTalr-vX.Y.Z-windows-x64.msi` | `dist/LoopTalr-windows-portable.zip`, `dist/LoopTalr-windows.msi` |
-| `publish-release` | `ubuntu-latest` | Download artifacts, rename with `vX.Y.Z`, generate `SHA256SUMS.txt`, create Draft GitHub Release (`softprops/action-gh-release@v2`) | `SHA256SUMS.txt` + all installers | *(runs on `refs/tags/v*`)* |
+| `publish-release` | `ubuntu-latest` | Download artifacts, rename with `vX.Y.Z`, generate `SHA256SUMS.txt`, load `docs/releases/vX.Y.Z.md` (or template fallback), create Draft GitHub Release (`softprops/action-gh-release@v2`) | `SHA256SUMS.txt` + all installers | *(runs on `refs/tags/v*`)* |
 
-> **Note**: `.github/workflows/build-release.yml` creates a **Draft** GitHub Release (automatically marked `prerelease: true` when the tag contains `-`). Review and replace the auto-generated body with the user-approved release notes from `./resources/release-notes-template.md` before publishing.
+> **Note**: `.github/workflows/build-release.yml` creates a **Draft** GitHub Release (automatically marked `prerelease: true` when the tag contains `-`) using `docs/releases/vX.Y.Z.md` when present, or the rendered template otherwise.
 
 ---
 
@@ -91,14 +92,14 @@ CI workflow: `.github/workflows/build-release.yml` (triggers on `push.tags: ["v*
    - Frontend typecheck & build: `cd frontend && npx tsc --noEmit && npm run build` (0 errors).
    - Live server probe: boot `uvicorn backend.main:app` with an isolated temp `LOOPTALR_DATA_DIR`, verify `/api/health`, `/`, `/api/projects`, `/api/preferences`, `/api/tts/engines` return HTTP `200`, then stop cleanly.
 2. **Bump Version**: Update all 5 version-bearing files (`pyproject.toml`, `backend/main.py`, `frontend/package.json`, `packaging/looptalr.spec`, `packaging/looptalr.wxs`) to `X.Y.Z`.
-3. **Draft Release Notes**: Populate [resources/release-notes-template.md](./resources/release-notes-template.md) from commits since `vPREV` and present to the user for review/approval.
+3. **Draft & Save Release Notes**: Populate [resources/release-notes-template.md](./resources/release-notes-template.md) from commits since `vPREV`, present to the user for review/approval, and save the finalized notes to `docs/releases/vX.Y.Z.md`.
 4. **Commit & Tag**:
    ```bash
-   git add pyproject.toml backend/main.py frontend/package.json packaging/looptalr.spec packaging/looptalr.wxs
+   git add pyproject.toml backend/main.py frontend/package.json packaging/looptalr.spec packaging/looptalr.wxs docs/releases/vX.Y.Z.md
    git commit -m "chore(release): prepare vX.Y.Z"
    git tag -a vX.Y.Z -m "Release vX.Y.Z"
    git push origin main --follow-tags
    ```
 5. **Monitor CI & Publish**:
-   - Confirm `verify`, `package-macos`, and `package-windows` succeed in GitHub Actions.
-   - Verify `.dmg`, `-portable.zip`, `.msi`, and `SHA256SUMS.txt` are attached to the Draft GitHub Release, paste the user-approved release notes, and publish.
+   - Confirm `verify`, `package-macos`, `package-windows`, and `publish-release` succeed in GitHub Actions.
+   - Verify `.dmg`, `-portable.zip`, `.msi`, `SHA256SUMS.txt`, and the formatted release notes are attached to the Draft GitHub Release, then publish.
