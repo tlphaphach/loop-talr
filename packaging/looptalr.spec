@@ -1,8 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec for LoopTalr zero-terminal desktop app (macOS .app & Windows .exe)."""
 
+import sys
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
+
+IS_DARWIN = sys.platform == "darwin"
 
 ROOT = Path(SPECPATH).resolve().parent
 ASSETS_DIR = ROOT / "assets"
@@ -33,6 +36,12 @@ for _native_pkg in ("sea_g2p", "faster_whisper", "ctranslate2", "onnxruntime", "
     except Exception:
         pass
 
+_macos_hidden = (
+    ["webview.platforms.cocoa", "objc", "WebKit", "Foundation", "AppKit"]
+    if IS_DARWIN
+    else []
+)
+
 hiddenimports = (
     collect_submodules("backend")
     + collect_submodules("uvicorn")
@@ -40,6 +49,7 @@ hiddenimports = (
     + collect_submodules("vieneu")
     + collect_submodules("vieneu_utils")
     + _extra_hidden
+    + _macos_hidden
     + [
         "aiosqlite",
         "imageio_ffmpeg",
@@ -79,7 +89,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=not IS_DARWIN,
     console=False,
     disable_windowed_traceback=False,
     argv_emulation=False,
@@ -95,7 +105,7 @@ coll = COLLECT(
     a.zipfiles,
     a.datas,
     strip=False,
-    upx=True,
+    upx=not IS_DARWIN,
     upx_exclude=[],
     name="LoopTalr",
 )
@@ -109,6 +119,7 @@ app = BUNDLE(
         "CFBundleDisplayName": "LoopTalr",
         "CFBundleShortVersionString": "0.4.0",
         "NSHighResolutionCapable": True,
+        "NSPrincipalClass": "NSApplication",
         "NSMicrophoneUsageDescription": "LoopTalr uses your microphone for offline Vietnamese voice input.",
     },
 )
