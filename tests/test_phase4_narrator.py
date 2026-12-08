@@ -81,8 +81,13 @@ async def test_tts_engines_endpoint_latency_and_catalog(client: httpx.AsyncClien
     assert elapsed_ms < 200.0
     data = resp.json()
     ids = [e["id"] for e in data["engines"]]
-    assert ids == ["piper", "vieneu", "valtec", "vbee"]
+    assert ids == ["vieneu", "piper", "valtec", "vbee"]
     assert data["default_tts_config"] is None
+    for eng in data["engines"]:
+        assert eng.get("install_command") is None
+    by_id = {e["id"]: e for e in data["engines"]}
+    assert by_id["valtec"]["status"] == "coming_soon"
+    assert by_id["vbee"]["status"] == "coming_soon"
 
 
 def test_single_model_ram_manager_unloads_previous(tmp_path: Path) -> None:

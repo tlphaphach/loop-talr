@@ -5,10 +5,11 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Download,
   Loader2,
+  RefreshCw,
   Settings2,
   Sparkles,
-  Terminal,
   Volume2,
   AlertTriangle,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import {
   getTTSEngines,
   setPreference,
   startNarratorSynthesis,
+  startTTSModelDownload,
   subscribeJobEvents,
   synthesizeNarratorSample,
 } from "../api/client";
@@ -78,11 +80,12 @@ export function NarratorStep({
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [rememberedFromSession, setRememberedFromSession] = useState(false);
 
-  const [selectedEngine, setSelectedEngine] = useState<string>(project.tts_engine || "piper");
-  const [selectedVoice, setSelectedVoice] = useState<string>(project.tts_voice || "vi_VN-vais1000-medium");
+  const [selectedEngine, setSelectedEngine] = useState<string>(project.tts_engine || "vieneu");
+  const [selectedVoice, setSelectedVoice] = useState<string>(project.tts_voice || "Hải Đăng");
   const [speed, setSpeed] = useState<number>(project.tts_speed || 1.0);
   const [options, setOptions] = useState<Record<string, unknown>>(project.tts_options || { natural_pause: true });
 
+  const [downloadingModel, setDownloadingModel] = useState(false);
   const [sampling, setSampling] = useState(false);
   const [sampleResult, setSampleResult] = useState<NarratorSampleResponse | null>(null);
 
@@ -107,14 +110,14 @@ export function NarratorStep({
 
         const def = res.default_tts_config;
         const hasProjectConfig = Boolean(project.tts_engine);
-        const targetEngineId = project.tts_engine || def?.engine || "piper";
+        const targetEngineId = project.tts_engine || def?.engine || "vieneu";
         const engineObj = res.engines.find((e) => e.id === targetEngineId) || res.engines[0];
-        const resolvedEngineId = engineObj?.id || "piper";
+        const resolvedEngineId = engineObj?.id || "vieneu";
 
         const rawVoice = project.tts_voice || def?.voice;
         const validVoice = engineObj?.voices.some((v) => v.id === rawVoice)
           ? rawVoice!
-          : engineObj?.voices[0]?.id || "vi_VN-vais1000-medium";
+          : engineObj?.voices[0]?.id || "Hải Đăng";
 
         const resolvedSpeed = project.tts_engine
           ? project.tts_speed || 1.0
@@ -189,9 +192,60 @@ export function NarratorStep({
     setSampleResult(null);
   };
 
+  const ensureEngineDownloaded = async (forceReplace: boolean): Promise<boolean> => {
+    if (!currentEngine || currentEngine.status !== "ready") return false;
+    onError(null);
+    setDownloadingModel(true);
+    setJobEvent(null);
+    unsubRef.current?.();
+
+    try {
+      const job = await startTTSModelDownload(selectedEngine, {
+        voice: selectedVoice,
+        force_replace: forceReplace,
+      });
+
+      return await new Promise<boolean>((resolve) => {
+        unsubRef.current = subscribeJobEvents(job.job_id, {
+          onEvent: async (ev) => {
+            setJobEvent(ev);
+            if (ev.status === "completed") {
+              setDownloadingModel(false);
+              try {
+                const res = await getTTSEngines();
+                setEngines(res.engines);
+              } catch {
+                // ignore refresh error
+              }
+              resolve(true);
+            } else if (ev.status === "failed") {
+              setDownloadingModel(false);
+              if (ev.error) {
+                onError(new ApiError(ev.error, 500));
+              }
+              resolve(false);
+            }
+          },
+          onError: () => {
+            setDownloadingModel(false);
+            resolve(false);
+          },
+        });
+      });
+    } catch (err) {
+      setDownloadingModel(false);
+      onError(err instanceof ApiError ? err : String(err));
+      return false;
+    }
+  };
+
   const handleHearSample = async () => {
     if (!currentEngine || currentEngine.status !== "ready") return;
     onError(null);
+    if (!currentEngine.model_cached) {
+      const ok = await ensureEngineDownloaded(false);
+      if (!ok) return;
+    }
     setSampling(true);
     try {
       const res = await synthesizeNarratorSample(project.id, {
@@ -230,8 +284,12 @@ export function NarratorStep({
           if (ev.status === "completed") {
             setGenerating(false);
             try {
-              const fresh = await getProject(project.id);
+              const [fresh, enginesRes] = await Promise.all([
+                getProject(project.id),
+                getTTSEngines(),
+              ]);
               onProjectSynced(fresh);
+              setEngines(enginesRes.engines);
             } catch {
               // ignore refresh error
             }
@@ -303,17 +361,18 @@ export function NarratorStep({
             {engines.map((eng) => {
               const isSelected = eng.id === selectedEngine;
               const isComingSoon = eng.status === "coming_soon";
-              const statusLabel =
-                eng.status === "ready"
+              const statusLabel = isComingSoon
+                ? t("narrator.statusComingSoon")
+                : eng.model_cached
                   ? t("narrator.statusReady")
-                  : eng.status === "installable"
-                    ? t("narrator.statusInstallable")
-                    : t("narrator.statusComingSoon");
+                  : t("narrator.statusDownloadOnDemand");
 
               const badgeStyle =
-                eng.status === "ready"
+                eng.status === "ready" && eng.model_cached
                   ? "bg-periwinkle-bg text-periwinkle-text"
-                  : "bg-neutral-100 text-ink-muted";
+                  : eng.status === "ready"
+                    ? "bg-amber-100 text-amber-900"
+                    : "bg-neutral-100 text-ink-muted";
 
               return (
                 <button
@@ -345,43 +404,37 @@ export function NarratorStep({
         )}
       </section>
 
-      {/* Optional Engine Install Guidance */}
-      {currentEngine && currentEngine.status === "installable" && (
-        <div className="rounded-2xl bg-hero border border-hero-border p-5 space-y-3">
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-ink">{t("narrator.installTitle")}</h3>
-              <p className="text-sm text-ink-muted">
-                {lang === "vi" ? currentEngine.install_hint_vi : currentEngine.install_hint_en}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                const piper = engines.find((e) => e.id === "piper");
-                if (piper) handleSelectEngine(piper);
-              }}
-              className="min-h-[44px] px-4 rounded-xl bg-sunny hover:bg-sunny-hover text-ink font-bold text-sm transition-colors"
-            >
-              {t("narrator.switchToPiper")}
-            </button>
-          </div>
-          {currentEngine.install_command && (
-            <div className="flex items-center gap-2 rounded-xl bg-card border border-warm-border px-3.5 py-2.5 text-sm font-mono text-ink">
-              <Terminal className="w-4 h-4 text-ink-muted shrink-0" />
-              <span className="text-ink-muted">{t("narrator.installCommandLabel")}:</span>
-              <code className="font-bold select-all">{currentEngine.install_command}</code>
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Voice & Properties Card */}
       {currentEngine && (
         <section className="bg-card border border-warm-border rounded-2xl p-6 shadow-soft space-y-5">
-          <div className="flex items-center gap-2">
-            <Settings2 className="w-5 h-5 text-ink" />
-            <h3 className="text-xl font-bold text-ink">{t("narrator.voiceAndProps")}</h3>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Settings2 className="w-5 h-5 text-ink" />
+              <h3 className="text-xl font-bold text-ink">{t("narrator.voiceAndProps")}</h3>
+            </div>
+            {currentEngine.supports_on_demand_download && (
+              <button
+                type="button"
+                disabled={downloadingModel || sampling || generating}
+                onClick={() => ensureEngineDownloaded(Boolean(currentEngine.model_cached))}
+                className="min-h-[40px] px-3.5 rounded-xl bg-cream border border-warm-border hover:bg-hero text-ink text-xs sm:text-sm font-bold inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+              >
+                {downloadingModel ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : currentEngine.model_cached ? (
+                  <RefreshCw className="w-4 h-4" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                <span>
+                  {downloadingModel
+                    ? t("narrator.downloadingModel")
+                    : currentEngine.model_cached
+                      ? t("narrator.replaceModel")
+                      : t("narrator.downloadModelNow")}
+                </span>
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
@@ -390,21 +443,24 @@ export function NarratorStep({
               <label htmlFor="narrator-voice-select" className="block text-sm font-bold text-ink">
                 {t("narrator.voiceLabel")}
               </label>
-              <select
-                id="narrator-voice-select"
-                value={selectedVoice}
-                onChange={(e) => {
-                  setSelectedVoice(e.target.value);
-                  setSampleResult(null);
-                }}
-                className="w-full min-h-[48px] px-4 rounded-xl bg-cream border border-warm-border text-base font-medium text-ink focus:outline-none focus:ring-2 focus:ring-sunny"
-              >
-                {currentEngine.voices.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.label}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="narrator-voice-select"
+                  value={selectedVoice}
+                  onChange={(e) => {
+                    setSelectedVoice(e.target.value);
+                    setSampleResult(null);
+                  }}
+                  className="w-full min-h-[48px] appearance-none pl-4 pr-11 rounded-xl bg-cream border border-warm-border text-base font-medium text-ink cursor-pointer focus:outline-none focus:ring-2 focus:ring-sunny"
+                >
+                  {currentEngine.voices.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-5 h-5 text-ink-muted pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+              </div>
             </div>
 
             {/* Reading Speed Slider */}
@@ -493,8 +549,8 @@ export function NarratorStep({
         </section>
       )}
 
-      {/* Live SSE Synthesis Progress */}
-      {(generating || (jobEvent && jobEvent.status === "running")) && (
+      {/* Live SSE Synthesis & Download Progress */}
+      {(downloadingModel || generating || (jobEvent && jobEvent.status === "running")) && (
         <section className="bg-card border border-warm-border rounded-2xl p-6 shadow-soft space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -505,7 +561,9 @@ export function NarratorStep({
                     ? lang === "vi"
                       ? jobEvent.message_vi
                       : jobEvent.message_en
-                    : t("narrator.generatingFull")}
+                    : downloadingModel
+                      ? t("narrator.downloadingModel")
+                      : t("narrator.generatingFull")}
                 </p>
                 {jobEvent?.trace_id && (
                   <p className="text-xs text-ink-muted">trace_id: {jobEvent.trace_id}</p>
@@ -565,7 +623,7 @@ export function NarratorStep({
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            disabled={sampling || generating || !isEngineReady}
+            disabled={downloadingModel || sampling || generating || !isEngineReady}
             onClick={handleHearSample}
             className="min-h-[48px] px-5 rounded-xl bg-periwinkle-text hover:opacity-95 text-white font-bold inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed transition-opacity"
           >
@@ -597,7 +655,7 @@ export function NarratorStep({
             <>
               <button
                 type="button"
-                disabled={!isEngineReady || !hasStory}
+                disabled={downloadingModel || !isEngineReady || !hasStory}
                 onClick={handleGenerateNarration}
                 className="min-h-[48px] px-5 rounded-xl bg-card border border-warm-border hover:bg-hero text-ink font-bold inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
               >
@@ -615,7 +673,7 @@ export function NarratorStep({
           ) : (
             <button
               type="button"
-              disabled={generating || !isEngineReady || !hasStory}
+              disabled={downloadingModel || generating || !isEngineReady || !hasStory}
               onClick={handleGenerateNarration}
               className="min-h-[48px] px-6 rounded-xl bg-sunny hover:bg-sunny-hover text-ink font-bold inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
             >

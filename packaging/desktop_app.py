@@ -76,13 +76,50 @@ def stop_backend_server(
     thread.join(timeout=timeout_sec)
 
 
+def _verify_tts_bundle_assets() -> bool:
+    """Verify required data directories exist for bundled TTS runtimes."""
+    try:
+        import piper_tts  # type: ignore[import-not-found]
+
+        espeak_dir = Path(piper_tts.__file__).resolve().parent / "espeak-ng-data"
+        if not espeak_dir.is_dir() or not any(espeak_dir.iterdir()):
+            return False
+    except ImportError:
+        pass
+
+    try:
+        import vieneu  # type: ignore[import-not-found]
+
+        voices_json = Path(vieneu.__file__).resolve().parent / "assets" / "voices_v3_turbo.json"
+        if not voices_json.is_file():
+            return False
+    except ImportError:
+        pass
+
+    return True
+
+
 def run_smoke_test(data_dir: Path | None = None) -> bool:
-    """Boot the embedded FastAPI server on a free port, verify /api/health, and shut down."""
+    """Boot the embedded FastAPI server on a free port, verify /api/health and /api/tts/engines, and shut down."""
+    import json
+
+    if not _verify_tts_bundle_assets():
+        return False
+
     port = find_free_port()
     settings = Settings(data_dir=data_dir, host="127.0.0.1", port=port) if data_dir else None
     server, thread = start_backend_server(port=port, settings=settings)
     try:
-        return wait_for_health(port=port, timeout_sec=15.0)
+        if not wait_for_health(port=port, timeout_sec=15.0):
+            return False
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/tts/engines", timeout=5.0) as resp:
+            if resp.status != 200:
+                return False
+            payload = json.loads(resp.read().decode("utf-8"))
+            engines = payload.get("engines") or []
+            if not engines or engines[0].get("id") != "vieneu":
+                return False
+        return True
     finally:
         stop_backend_server(server, thread)
 

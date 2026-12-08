@@ -14,6 +14,7 @@ from backend.schemas import (
     NarratorGenerateRequest,
     NarratorSampleRequest,
     NarratorSampleResponse,
+    TTSDownloadRequest,
     TTSEnginesResponse,
 )
 
@@ -71,6 +72,83 @@ async def list_tts_engines(request: Request) -> TTSEnginesResponse:
     return TTSEnginesResponse(
         engines=tts_manager.list_engines(),
         default_tts_config=pref["value"] if pref else None,
+    )
+
+
+@router.post("/tts/engines/{engine_id}/download", response_model=JobResponse, status_code=202)
+async def download_tts_engine_model(
+    engine_id: str,
+    payload: TTSDownloadRequest,
+    request: Request,
+) -> JobResponse:
+    health = request.app.state.health
+    jobs = request.app.state.jobs
+    tts_manager = request.app.state.tts_manager
+
+    tts_manager.validate_engine_ready(engine_id)
+    health.check_preflight_resources(estimated_output_mb=700.0)
+
+    job = jobs.create_job(project_id="__tts_download__", job_type="tts_model_download")
+
+    async def _run_download() -> dict[str, Any]:
+        llm_provider = getattr(request.app.state, "llm_provider", None)
+        if llm_provider is not None and hasattr(llm_provider, "unload"):
+            await llm_provider.unload()
+
+        jobs.emit(
+            job.job_id,
+            stage="downloading_tts_model",
+            progress=2.0,
+            message_en=f"Preparing {engine_id} model download...",
+            message_vi=f"Đang chuẩn bị tải mô hình {engine_id}...",
+            technical={"engine": engine_id, "voice": payload.voice, "force_replace": payload.force_replace},
+        )
+
+        def _on_progress(downloaded_bytes: int, total_bytes: int, filename: str) -> None:
+            dl_mb = round(downloaded_bytes / (1024 * 1024), 1)
+            tot_mb = round(total_bytes / (1024 * 1024), 1) if total_bytes > 0 else 0.0
+            pct = (downloaded_bytes / total_bytes * 95.0) if total_bytes > 0 else 15.0
+            jobs.emit(
+                job.job_id,
+                stage="downloading_tts_model",
+                progress=round(max(2.0, min(97.0, pct)), 1),
+                message_en=f"Downloading {filename} ({dl_mb} / {tot_mb} MB)" if tot_mb > 0 else f"Downloading {filename} ({dl_mb} MB)",
+                message_vi=f"Đang tải {filename} ({dl_mb} / {tot_mb} MB)" if tot_mb > 0 else f"Đang tải {filename} ({dl_mb} MB)",
+                technical={
+                    "engine": engine_id,
+                    "voice": payload.voice,
+                    "file": filename,
+                    "downloaded_mb": dl_mb,
+                    "total_mb": tot_mb,
+                },
+            )
+
+        provider = await tts_manager.ensure_engine_model(
+            engine_id,
+            payload.voice,
+            force_replace=payload.force_replace,
+            on_progress=_on_progress,
+        )
+        return {
+            "engine": engine_id,
+            "voice": payload.voice,
+            "model_cached": provider.is_model_cached(payload.voice),
+        }
+
+    jobs.run_job(job.job_id, _run_download)
+
+    return JobResponse(
+        job_id=job.job_id,
+        project_id=job.project_id,
+        job_type=job.job_type,
+        trace_id=job.trace_id,
+        status=job.status,
+        stage=job.stage,
+        progress=job.progress,
+        message_en=job.message_en,
+        message_vi=job.message_vi,
+        result=job.result,
+        error=job.error,
     )
 
 
@@ -212,6 +290,24 @@ async def generate_full_narration(
                 },
             )
 
+        def _on_download_progress(downloaded_bytes: int, total_bytes: int, filename: str) -> None:
+            dl_mb = round(downloaded_bytes / (1024 * 1024), 1)
+            tot_mb = round(total_bytes / (1024 * 1024), 1) if total_bytes > 0 else 0.0
+            pct = (downloaded_bytes / total_bytes * 7.0) if total_bytes > 0 else 2.0
+            jobs.emit(
+                job.job_id,
+                stage="downloading_tts_model",
+                progress=round(max(1.0, min(7.5, pct)), 1),
+                message_en=f"Downloading {filename} ({dl_mb} / {tot_mb} MB)" if tot_mb > 0 else f"Downloading {filename} ({dl_mb} MB)",
+                message_vi=f"Đang tải {filename} ({dl_mb} / {tot_mb} MB)" if tot_mb > 0 else f"Đang tải {filename} ({dl_mb} MB)",
+                technical={
+                    "engine": payload.engine,
+                    "file": filename,
+                    "downloaded_mb": dl_mb,
+                    "total_mb": tot_mb,
+                },
+            )
+
         result = await tts_manager.synthesize_full(
             project_id=project_id,
             text=story_text,
@@ -222,6 +318,7 @@ async def generate_full_narration(
             storage=storage,
             ffmpeg_path=ffmpeg_path,
             on_progress=_on_chunk_progress,
+            on_download_progress=_on_download_progress,
         )
 
         jobs.emit(

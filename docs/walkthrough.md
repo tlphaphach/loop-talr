@@ -51,7 +51,7 @@ Opening or creating a project brings you into the focused **5-Stage Wizard**, de
      - Track the live **5,000-word cap** with color-coded progress and automatic saving on every edit, then click **`Next: Narrator`**.
    - **Step 2 — Narrator (Live!)**:
      - **Auto-Remembered Settings**: Your preferred TTS engine, voice, reading speed, and options are saved globally and pre-filled automatically on every new or resumed project.
-     - **Swappable Vietnamese Engines**: **Piper TTS** (`Ready · Offline`), **VieNeu-TTS** (`Install / Optional`), **Valtec-TTS** (`Install / Optional`), and **Vbee TTS** (`Coming Soon`) managed by a Single-Model RAM Manager.
+     - **VieNeu-TTS Default & On-Demand Download/Replace**: **VieNeu-TTS** (`48 kHz` ONNX/CPU, 25 Vietnamese voices, default `Hải Đăng`) is selected by default alongside **Piper TTS** (`Ready · Offline` / `Downloads on First Use`), with **Valtec-TTS** and **Vbee TTS** (`Coming Soon`), all managed by a Single-Model RAM Manager. Model weights download automatically on first use with live progress and can be replaced or re-downloaded anytime inside the app with zero terminal commands.
      - **Hear Sample & Chunked Synthesis**: Preview a 15-word Vietnamese sample before clicking **`Confirm & Generate Narration`**, which synthesizes long-form stories (30–45 min safe) sentence-by-sentence to disk with live SSE progress and Under-the-Hood diagnostics.
 
 ![LoopTalr Step 2 Narrator](screenshots/narrator.png)

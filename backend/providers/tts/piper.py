@@ -2,16 +2,20 @@ from __future__ import annotations
 
 import gc
 import importlib.util
+import inspect
 import logging
 import shutil
 import subprocess
+import sys
 import wave
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 
+from backend.config import get_bundle_root
 from backend.core.errors import AppError
+from backend.providers.llm.downloads import download_file_resumable
 from backend.providers.tts.base import TTSEngineInfo, TTSOptionSpec, TTSProvider, TTSVoiceInfo
 from backend.providers.tts.chunker import get_wav_duration
 
@@ -43,6 +47,23 @@ def _find_piper_module() -> str | None:
     return None
 
 
+def _resolve_espeak_data_dir() -> Path | None:
+    """Locate bundled espeak-ng-data directory so libespeak-ng never aborts."""
+    candidates: list[Path] = []
+    for pkg_name in ("piper_tts", "piper"):
+        spec = importlib.util.find_spec(pkg_name)
+        if spec and spec.origin:
+            candidates.append(Path(spec.origin).resolve().parent / "espeak-ng-data")
+    bundle_root = get_bundle_root()
+    candidates.append(bundle_root / "piper_tts" / "espeak-ng-data")
+    candidates.append(bundle_root / "piper" / "espeak-ng-data")
+
+    for candidate in candidates:
+        if candidate.is_dir() and any(candidate.iterdir()):
+            return candidate
+    return None
+
+
 class PiperTTSProvider(TTSProvider):
     """Offline Piper TTS provider with on-demand Vietnamese ONNX model caching."""
 
@@ -58,6 +79,17 @@ class PiperTTSProvider(TTSProvider):
     def is_available(self) -> bool:
         return _find_piper_module() is not None or shutil.which("piper") is not None
 
+    def is_model_cached(self, voice: str | None = None) -> bool:
+        voices_to_check = [voice] if voice else list(PIPER_VOICES.keys())
+        for vid in voices_to_check:
+            if vid not in PIPER_VOICES:
+                continue
+            onnx_path = self.models_dir / f"{vid}.onnx"
+            json_path = self.models_dir / f"{vid}.onnx.json"
+            if onnx_path.exists() and onnx_path.stat().st_size > 0 and json_path.exists() and json_path.stat().st_size > 0:
+                return True
+        return False
+
     def get_info(self) -> TTSEngineInfo:
         available = self.is_available()
         return TTSEngineInfo(
@@ -65,8 +97,11 @@ class PiperTTSProvider(TTSProvider):
             name="Piper TTS",
             tagline_en="Fast neural synthesis",
             tagline_vi="Tổng hợp neural siêu nhẹ",
-            status="ready" if available else "installable",
+            status="ready",
             installed=available,
+            model_cached=self.is_model_cached(),
+            model_size_mb=63.0,
+            supports_on_demand_download=True,
             voices=[
                 TTSVoiceInfo(
                     id=vid,
@@ -96,14 +131,67 @@ class PiperTTSProvider(TTSProvider):
                     step=0.05,
                 ),
             ],
-            install_hint_en="Install piper-tts via pip or run python scripts/setup_tts.py --engine piper."
-            if not available
-            else None,
-            install_hint_vi="Cài đặt piper-tts qua pip hoặc chạy python scripts/setup_tts.py --engine piper."
-            if not available
-            else None,
-            install_command="pip install piper-tts" if not available else None,
+            install_hint_en=None,
+            install_hint_vi=None,
+            install_command=None,
         )
+
+    async def ensure_model(
+        self,
+        voice: str | None = None,
+        *,
+        force_replace: bool = False,
+        on_progress: Callable[[int, int, str], Any] | None = None,
+    ) -> None:
+        target_voice = voice if voice in PIPER_VOICES else next(iter(PIPER_VOICES))
+        meta = PIPER_VOICES[target_voice]
+        self.models_dir.mkdir(parents=True, exist_ok=True)
+        onnx_path = self.models_dir / f"{target_voice}.onnx"
+        json_path = self.models_dir / f"{target_voice}.onnx.json"
+
+        if force_replace:
+            self.unload()
+            onnx_path.unlink(missing_ok=True)
+            json_path.unlink(missing_ok=True)
+            onnx_path.with_name(f"{onnx_path.name}.part").unlink(missing_ok=True)
+            json_path.with_name(f"{json_path.name}.part").unlink(missing_ok=True)
+
+        if self.is_model_cached(target_voice):
+            return
+
+        hf_rel = meta["hf_path"]
+        onnx_url = f"{HF_BASE}/{hf_rel}"
+        json_url = f"{HF_BASE}/{hf_rel}.json"
+        logger.info("Downloading Piper voice %s into %s", target_voice, self.models_dir)
+
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(connect=20.0, read=120.0, write=20.0, pool=20.0), follow_redirects=True) as client:
+                if not json_path.exists() or json_path.stat().st_size == 0:
+                    await download_file_resumable(
+                        json_url,
+                        json_path,
+                        client=client,
+                        on_progress=(lambda d, t: on_progress(d, t, json_path.name)) if on_progress else None,
+                    )
+                if not onnx_path.exists() or onnx_path.stat().st_size == 0:
+                    await download_file_resumable(
+                        onnx_url,
+                        onnx_path,
+                        client=client,
+                        on_progress=(lambda d, t: on_progress(d, t, onnx_path.name)) if on_progress else None,
+                    )
+        except Exception as exc:
+            onnx_path.unlink(missing_ok=True)
+            json_path.unlink(missing_ok=True)
+            raise AppError(
+                error_code="TTS_MODEL_DOWNLOAD_FAILED",
+                status_code=503,
+                message_en=f"Failed to download Piper voice '{target_voice}'.",
+                message_vi=f"Không thể tải mô hình giọng đọc Piper '{target_voice}'.",
+                suggestion_en="Check your internet connection for the first-time download, then Piper works 100% offline.",
+                suggestion_vi="Kiểm tra kết nối mạng cho lần tải đầu tiên; sau đó Piper hoạt động hoàn toàn offline.",
+                details={"voice": target_voice, "error": str(exc)},
+            ) from exc
 
     def _ensure_voice_files(self, voice: str) -> tuple[Path, Path]:
         meta = PIPER_VOICES.get(voice)
@@ -160,10 +248,10 @@ class PiperTTSProvider(TTSProvider):
             raise AppError(
                 error_code="TTS_ENGINE_NOT_INSTALLED",
                 status_code=400,
-                message_en="Piper TTS is not installed in this environment.",
-                message_vi="Piper TTS chưa được cài đặt trong môi trường này.",
-                suggestion_en="Run: pip install piper-tts",
-                suggestion_vi="Hãy chạy: pip install piper-tts",
+                message_en="Piper TTS runtime is unavailable in this build.",
+                message_vi="Trình chạy Piper TTS không khả dụng trong bản cài đặt này.",
+                suggestion_en="Switch to VieNeu-TTS or reinstall LoopTalr.",
+                suggestion_vi="Hãy chuyển sang VieNeu-TTS hoặc cài đặt lại LoopTalr.",
             )
 
         if self.is_loaded and self._loaded_voice == voice:
@@ -174,14 +262,26 @@ class PiperTTSProvider(TTSProvider):
 
         onnx_path, json_path = self._ensure_voice_files(voice)
         mod_name = _find_piper_module()
-        if mod_name == "piper_tts":
-            from piper_tts.voice import PiperVoice  # type: ignore[import-not-found]
+        if mod_name in ("piper_tts", "piper"):
+            espeak_dir = _resolve_espeak_data_dir()
+            if espeak_dir is None:
+                raise AppError(
+                    error_code="TTS_ENGINE_INIT_FAILED",
+                    status_code=500,
+                    message_en="Piper TTS voice data (espeak-ng-data) is missing in this build.",
+                    message_vi="Thiếu dữ liệu phát âm Piper TTS (espeak-ng-data) trong bản cài đặt này.",
+                    suggestion_en="Switch to VieNeu-TTS or reinstall the latest LoopTalr release.",
+                    suggestion_vi="Hãy chuyển sang VieNeu-TTS hoặc cài đặt lại phiên bản LoopTalr mới nhất.",
+                )
+            if mod_name == "piper_tts":
+                from piper_tts.voice import PiperVoice  # type: ignore[import-not-found]
+            else:
+                from piper.voice import PiperVoice  # type: ignore[import-not-found]
 
-            self._voice = PiperVoice.load(str(onnx_path), config_path=str(json_path), use_cuda=False)
-        elif mod_name == "piper":
-            from piper.voice import PiperVoice  # type: ignore[import-not-found]
-
-            self._voice = PiperVoice.load(str(onnx_path), config_path=str(json_path), use_cuda=False)
+            load_kwargs: dict[str, Any] = {"config_path": str(json_path), "use_cuda": False}
+            if "espeak_data_dir" in inspect.signature(PiperVoice.load).parameters:
+                load_kwargs["espeak_data_dir"] = str(espeak_dir)
+            self._voice = PiperVoice.load(str(onnx_path), **load_kwargs)
         else:
             self._voice = None
 
@@ -254,7 +354,16 @@ class PiperTTSProvider(TTSProvider):
             "--sentence_silence",
             str(sentence_silence),
         ]
-        proc = subprocess.run(cmd, input=text, text=True, capture_output=True, encoding="utf-8", check=False)
+        run_kwargs: dict[str, Any] = {
+            "input": text,
+            "text": True,
+            "capture_output": True,
+            "encoding": "utf-8",
+            "check": False,
+        }
+        if sys.platform == "win32" and hasattr(subprocess, "CREATE_NO_WINDOW"):
+            run_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        proc = subprocess.run(cmd, **run_kwargs)
         if proc.returncode != 0 or not output_wav.exists():
             raise AppError(
                 error_code="TTS_SYNTHESIS_FAILED",

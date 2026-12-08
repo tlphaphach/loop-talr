@@ -143,8 +143,11 @@ export interface TTSEngineInfo {
   name: string;
   tagline_en: string;
   tagline_vi: string;
-  status: "ready" | "installable" | "coming_soon";
+  status: "ready" | "coming_soon";
   installed: boolean;
+  model_cached?: boolean;
+  model_size_mb?: number;
+  supports_on_demand_download?: boolean;
   voices: TTSVoiceInfo[];
   options: TTSOptionSpec[];
   install_hint_en?: string | null;

@@ -228,6 +228,22 @@ export async function getTTSEngines(): Promise<TTSEnginesResponse> {
   return request<TTSEnginesResponse>("/api/tts/engines");
 }
 
+export async function startTTSModelDownload(
+  engineId: string,
+  payload: {
+    voice?: string;
+    force_replace?: boolean;
+  },
+): Promise<JobResponse> {
+  return request<JobResponse>(
+    `/api/tts/engines/${encodeURIComponent(engineId)}/download`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
 export async function synthesizeNarratorSample(
   projectId: string,
   payload: {

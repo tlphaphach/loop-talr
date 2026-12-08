@@ -36,8 +36,8 @@ class TTSManager:
             self.providers = providers
         else:
             self.providers = {
-                "piper": PiperTTSProvider(models_dir),
                 "vieneu": VieNeuTTSProvider(models_dir),
+                "piper": PiperTTSProvider(models_dir),
                 "valtec": ValtecTTSProvider(models_dir),
                 "vbee": VbeeTTSProvider(),
             }
@@ -81,6 +81,25 @@ class TTSManager:
                 suggestion_en=info.install_hint_en or "Install the engine or switch to Piper TTS.",
                 suggestion_vi=info.install_hint_vi or "Hãy cài đặt bộ đọc hoặc chuyển sang Piper TTS.",
             )
+        return provider
+
+    async def ensure_engine_model(
+        self,
+        engine_id: str,
+        voice: str | None = None,
+        *,
+        force_replace: bool = False,
+        on_progress: Callable[[int, int, str], Any] | None = None,
+    ) -> TTSProvider:
+        """Ensure the selected engine's on-demand model weights are cached (or replaced)."""
+        provider = self.validate_engine_ready(engine_id)
+        if force_replace:
+            self.unload_all()
+        await provider.ensure_model(
+            voice,
+            force_replace=force_replace,
+            on_progress=on_progress,
+        )
         return provider
 
     def prepare_engine(self, engine_id: str, voice: str) -> TTSProvider:
@@ -130,6 +149,8 @@ class TTSManager:
         safe_voice = "".join(c if c.isalnum() or c in "-_" else "_" for c in voice)
         out_wav = storage.ensure_project_dir(project_id) / f"sample_{engine_id}_{safe_voice}.wav"
 
+        await self.ensure_engine_model(engine_id, voice)
+
         def _run() -> float:
             provider = self.prepare_engine(engine_id, voice)
             return provider.synthesize_chunk(text, out_wav, voice, speed, options)
@@ -149,6 +170,7 @@ class TTSManager:
         storage: LocalStorageService,
         ffmpeg_path: str | None = None,
         on_progress: ProgressCallback | None = None,
+        on_download_progress: Callable[[int, int, str], Any] | None = None,
     ) -> dict[str, Any]:
         chunks = split_into_chunks(text)
         if not chunks:
@@ -160,6 +182,8 @@ class TTSManager:
                 suggestion_en="Go back to Step 1 and enter your story.",
                 suggestion_vi="Quay lại Bước 1 để nhập hoặc tạo truyện.",
             )
+
+        await self.ensure_engine_model(engine_id, voice, on_progress=on_download_progress)
 
         sig_payload = json.dumps(
             {

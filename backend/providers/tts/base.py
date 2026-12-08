@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 
 @dataclass
@@ -39,8 +39,11 @@ class TTSEngineInfo:
     name: str
     tagline_en: str
     tagline_vi: str
-    status: Literal["ready", "installable", "coming_soon"]
+    status: Literal["ready", "coming_soon"]
     installed: bool
+    model_cached: bool = False
+    model_size_mb: float = 0.0
+    supports_on_demand_download: bool = False
     voices: list[TTSVoiceInfo] = field(default_factory=list)
     options: list[TTSOptionSpec] = field(default_factory=list)
     install_hint_en: str | None = None
@@ -55,6 +58,9 @@ class TTSEngineInfo:
             "tagline_vi": self.tagline_vi,
             "status": self.status,
             "installed": self.installed,
+            "model_cached": self.model_cached,
+            "model_size_mb": self.model_size_mb,
+            "supports_on_demand_download": self.supports_on_demand_download,
             "voices": [v.to_dict() for v in self.voices],
             "options": [o.to_dict() for o in self.options],
             "install_hint_en": self.install_hint_en,
@@ -76,6 +82,18 @@ class TTSProvider(ABC):
     @abstractmethod
     def is_available(self) -> bool:
         ...
+
+    def is_model_cached(self, voice: str | None = None) -> bool:
+        return False
+
+    async def ensure_model(
+        self,
+        voice: str | None = None,
+        *,
+        force_replace: bool = False,
+        on_progress: Callable[[int, int, str], Any] | None = None,
+    ) -> None:
+        return None
 
     @abstractmethod
     def load(self, voice: str) -> None:

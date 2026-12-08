@@ -20,6 +20,7 @@ dependencies = [
     "imageio-ffmpeg>=0.5",
     "faster-whisper>=1.1",
     "piper-tts>=1.2",
+    "vieneu>=3.8.7",
 ]
 
 [project.optional-dependencies]

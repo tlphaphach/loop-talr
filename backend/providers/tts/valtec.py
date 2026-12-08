@@ -29,17 +29,19 @@ class ValtecTTSProvider(TTSProvider):
         self._loaded_voice: str | None = None
 
     def is_available(self) -> bool:
-        return _find_valtec_module() is not None
+        return False
 
     def get_info(self) -> TTSEngineInfo:
-        available = self.is_available()
         return TTSEngineInfo(
             id=self.engine_id,
             name="Valtec-TTS",
             tagline_en="Lightweight CPU",
             tagline_vi="Nhẹ cho CPU",
-            status="ready" if available else "installable",
-            installed=available,
+            status="coming_soon",
+            installed=False,
+            model_cached=False,
+            model_size_mb=0.0,
+            supports_on_demand_download=False,
             voices=[
                 TTSVoiceInfo(
                     id="linh_nhi",
@@ -75,44 +77,20 @@ class ValtecTTSProvider(TTSProvider):
                     step=0.5,
                 ),
             ],
-            install_hint_en="Valtec-TTS is an optional lightweight CPU Vietnamese engine. Run the setup helper or switch to Piper TTS (Ready Offline)."
-            if not available
-            else None,
-            install_hint_vi="Valtec-TTS là bộ đọc CPU nhẹ tùy chọn. Hãy chạy lệnh cài đặt hoặc chọn Piper TTS (đã sẵn sàng)."
-            if not available
-            else None,
-            install_command="python scripts/setup_tts.py --engine valtec" if not available else None,
+            install_hint_en="Valtec-TTS is planned for a future milestone.",
+            install_hint_vi="Valtec-TTS sẽ được bổ sung ở cột mốc tiếp theo.",
+            install_command=None,
         )
 
     def load(self, voice: str) -> None:
-        mod_name = _find_valtec_module()
-        if not mod_name:
-            raise AppError(
-                error_code="TTS_ENGINE_NOT_INSTALLED",
-                status_code=400,
-                message_en="Valtec-TTS is not installed.",
-                message_vi="Valtec-TTS chưa được cài đặt.",
-                suggestion_en="Run: python scripts/setup_tts.py --engine valtec, or use Piper TTS.",
-                suggestion_vi="Hãy chạy: python scripts/setup_tts.py --engine valtec, hoặc dùng Piper TTS.",
-            )
-        if self.is_loaded and self._loaded_voice == voice:
-            return
-        if self.is_loaded:
-            self.unload()
-        mod = importlib.import_module(mod_name)
-        factory = getattr(mod, "ValtecTTS", None) or getattr(mod, "load_model", None)
-        if factory is None:
-            raise AppError(
-                error_code="TTS_ENGINE_INIT_FAILED",
-                status_code=500,
-                message_en="Valtec-TTS package is missing expected entry point.",
-                message_vi="Gói Valtec-TTS thiếu hàm khởi tạo tương thích.",
-                suggestion_en="Update Valtec-TTS or use Piper TTS.",
-                suggestion_vi="Cập nhật Valtec-TTS hoặc chuyển sang Piper TTS.",
-            )
-        self._engine = factory(voice=voice, cache_dir=str(self.models_dir))
-        self._loaded_voice = voice
-        self.is_loaded = True
+        raise AppError(
+            error_code="TTS_ENGINE_COMING_SOON",
+            status_code=501,
+            message_en="Valtec-TTS is coming in a future milestone.",
+            message_vi="Valtec-TTS sẽ ra mắt ở phiên bản tiếp theo.",
+            suggestion_en="Please select VieNeu-TTS or Piper TTS.",
+            suggestion_vi="Vui lòng chọn VieNeu-TTS hoặc Piper TTS.",
+        )
 
     def unload(self) -> None:
         self._engine = None

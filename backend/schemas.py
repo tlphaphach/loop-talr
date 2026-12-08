@@ -149,6 +149,11 @@ class TTSEnginesResponse(BaseModel):
     default_tts_config: dict[str, Any] | None = None
 
 
+class TTSDownloadRequest(BaseModel):
+    voice: str | None = None
+    force_replace: bool = False
+
+
 class BackgroundInfoResponse(BaseModel):
     source: Literal["default", "custom"]
     filename: str

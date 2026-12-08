@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import re
 import subprocess
+import sys
 import wave
 from pathlib import Path
 
@@ -160,7 +161,10 @@ def concat_wav_chunks(
                 "copy",
                 str(output_wav),
             ]
-            proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            run_kwargs: dict[str, object] = {"capture_output": True, "text": True, "check": False}
+            if sys.platform == "win32" and hasattr(subprocess, "CREATE_NO_WINDOW"):
+                run_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+            proc = subprocess.run(cmd, **run_kwargs)  # type: ignore[arg-type]
             if proc.returncode == 0 and output_wav.exists() and output_wav.stat().st_size > 0:
                 return get_wav_duration(output_wav)
             logger.warning("FFmpeg WAV concat failed (%s), falling back to stdlib wave", proc.stderr[:240])
