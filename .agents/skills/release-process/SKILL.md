@@ -76,7 +76,7 @@ CI workflow: `.github/workflows/build-release.yml` (triggers on `push.tags: ["v*
 | --- | --- | --- | --- | --- |
 | `verify` | `ubuntu-latest` | `pytest -v`, `npm ci`, `npx tsc --noEmit`, `npm run build` | *(gate only)* | — |
 | `package-macos` | `macos-latest` | `bash packaging/build_macos_dmg.sh` | `LoopTalr-vX.Y.Z-macos-arm64.dmg` | `dist/LoopTalr-macos.dmg` |
-| `package-windows` | `windows-latest` | Install WiX v4 (`dotnet tool install --global wix`) + `./packaging/build_windows.ps1` | `LoopTalr-vX.Y.Z-windows-x64-portable.zip`, `LoopTalr-vX.Y.Z-windows-x64.msi` | `dist/LoopTalr-windows-portable.zip`, `dist/LoopTalr-windows.msi` |
+| `package-windows` | `windows-latest` | Install WiX v5 (`dotnet tool install --global wix --version 5.0.2`) + `./packaging/build_windows.ps1` | `LoopTalr-vX.Y.Z-windows-x64-portable.zip`, `LoopTalr-vX.Y.Z-windows-x64.msi` | `dist/LoopTalr-windows-portable.zip`, `dist/LoopTalr-windows.msi` |
 | `publish-release` | `ubuntu-latest` | Download artifacts, rename with `vX.Y.Z`, generate `SHA256SUMS.txt`, create Draft GitHub Release (`softprops/action-gh-release@v2`) | `SHA256SUMS.txt` + all installers | *(runs on `refs/tags/v*`)* |
 
 > **Note**: `.github/workflows/build-release.yml` creates a **Draft** GitHub Release (automatically marked `prerelease: true` when the tag contains `-`). Review and replace the auto-generated body with the user-approved release notes from `./resources/release-notes-template.md` before publishing.
