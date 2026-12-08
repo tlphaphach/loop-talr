@@ -35,8 +35,9 @@ Write-Host "[4/4] Checking for WiX v4 CLI (optional MSI build)..."
 $WixCmd = Get-Command wix -ErrorAction SilentlyContinue
 if ($WixCmd) {
     $MsiPath = Join-Path $RootDir "dist\LoopTalr-windows.msi"
+    $IconPath = Join-Path $RootDir "assets\icon.ico"
     if (Test-Path $MsiPath) { Remove-Item $MsiPath -Force }
-    & wix build (Join-Path $RootDir "packaging\looptalr.wxs") -d "SourceDir=$BundleDir" -o $MsiPath
+    & wix build (Join-Path $RootDir "packaging\looptalr.wxs") -d "SourceDir=$BundleDir" -d "IconPath=$IconPath" -o $MsiPath
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Write-Host "Created: $MsiPath"
 } else {

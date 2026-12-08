@@ -9,7 +9,7 @@
 
     <MajorUpgrade DowngradeErrorMessage="A newer version of LoopTalr is already installed." />
     <MediaTemplate EmbedCab="yes" />
-    <Icon Id="LoopTalrIcon.ico" SourceFile="..\assets\icon.ico" />
+    <Icon Id="LoopTalrIcon.ico" SourceFile="$(var.IconPath)" />
     <Property Id="ARPPRODUCTICON" Value="LoopTalrIcon.ico" />
 
     <StandardDirectory Id="LocalAppDataFolder">
