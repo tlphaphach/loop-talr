@@ -33,3 +33,8 @@ Whenever preparing a release, bumping versions, creating release tags, drafting 
 
 1. **Follow the Project Release Skill**: Read and follow [`.agents/skills/release-process/SKILL.md`](.agents/skills/release-process/SKILL.md) (SemVer 2.0.0 across all 5 version-bearing files, `main` + annotated `vX.Y.Z` tags, GitHub Actions build/packaging matrix).
 2. **Release Notes Template & Review Gate**: Draft release notes using [`.agents/skills/release-process/resources/release-notes-template.md`](.agents/skills/release-process/resources/release-notes-template.md) and present them to the user for review and finalization before publishing any GitHub Release.
+
+## Runtime Diagnostics & Desktop Build Standard
+
+1. **Diagnostic-ID-First Triage**: Whenever the user reports a runtime error or shares a screenshot containing a `Diagnostic ID` (`trace_id`), search `%LOCALAPPDATA%\LoopTalr\logs\looptalr.log` (Windows) or `~/Library/Application Support/LoopTalr/logs/looptalr.log` (macOS) for that exact `trace_id` before proposing or implementing a fix.
+2. **Windows Desktop Rebuild & Smoke-Test**: After completing fixes that affect the packaged desktop app on Windows, follow [`.agents/skills/windows-desktop-build-debug/SKILL.md`](.agents/skills/windows-desktop-build-debug/SKILL.md) to rebuild `dist/LoopTalr` and verify with `--smoke-test` (or explicitly note if `dist/LoopTalr` has not been rebuilt yet).

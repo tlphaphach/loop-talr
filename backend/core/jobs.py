@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable
@@ -30,6 +31,7 @@ class JobRecord:
     updated_at: float = field(default_factory=time.time)
     events: list[dict[str, Any]] = field(default_factory=list)
     subscribers: list[asyncio.Queue[dict[str, Any]]] = field(default_factory=list)
+    cancel_event: threading.Event = field(default_factory=threading.Event)
 
 
 class JobManager:
@@ -71,7 +73,7 @@ class JobManager:
         technical: dict[str, Any] | None = None,
     ) -> None:
         job = self._jobs.get(job_id)
-        if not job:
+        if not job or job.status in {"completed", "failed", "cancelled"}:
             return
         if status is not None:
             job.status = status
@@ -158,12 +160,47 @@ class JobManager:
         }
         self._push_event(job, payload)
 
+    def cancel_job(self, job_id: str) -> JobRecord | None:
+        job = self._jobs.get(job_id)
+        if not job:
+            return None
+        if job.status in {"completed", "failed", "cancelled"}:
+            return job
+        job.cancel_event.set()
+        task = self._tasks.get(job_id)
+        if task and not task.done():
+            task.cancel()
+        job.status = "cancelled"
+        job.stage = "cancelled"
+        job.message_en = "Generation cancelled."
+        job.message_vi = "Đã hủy quá trình tạo."
+        job.updated_at = time.time()
+
+        payload: dict[str, Any] = {
+            "job_id": job.job_id,
+            "project_id": job.project_id,
+            "job_type": job.job_type,
+            "trace_id": job.trace_id,
+            "status": "cancelled",
+            "stage": "cancelled",
+            "progress": job.progress,
+            "message_en": job.message_en,
+            "message_vi": job.message_vi,
+            "timestamp": job.updated_at,
+        }
+        self._push_event(job, payload)
+        return job
+
     def run_job(self, job_id: str, coro_factory: Callable[[], Awaitable[dict[str, Any] | None]]) -> asyncio.Task[None]:
         async def _runner() -> None:
             job = self._jobs[job_id]
             token = trace_id_var.set(job.trace_id)
             try:
                 async with self.heavy_job_semaphore:
+                    if job.cancel_event.is_set() or job.status == "cancelled":
+                        if job.status != "cancelled":
+                            self.cancel_job(job_id)
+                        return
                     self.emit(
                         job_id,
                         stage="starting",
@@ -173,9 +210,22 @@ class JobManager:
                         status="running",
                     )
                     result = await coro_factory()
-                    if job.status not in {"completed", "failed"}:
+                    if job.cancel_event.is_set() or job.status == "cancelled":
+                        if job.status != "cancelled":
+                            self.cancel_job(job_id)
+                        return
+                    if job.status not in {"completed", "failed", "cancelled"}:
                         self.complete_job(job_id, result=result)
+            except asyncio.CancelledError:
+                logger.info("Background job %s cancelled", job_id)
+                if job.status != "cancelled":
+                    self.cancel_job(job_id)
             except Exception as exc:
+                if job.cancel_event.is_set() or job.status == "cancelled":
+                    logger.info("Background job %s stopped after cancel", job_id)
+                    if job.status != "cancelled":
+                        self.cancel_job(job_id)
+                    return
                 logger.exception("Background job %s failed", job_id, exc_info=exc)
                 self.fail_job(
                     job_id,
@@ -208,14 +258,14 @@ class JobManager:
             for event in list(job.events):
                 sent_count += 1
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-                if event.get("status") in {"completed", "failed"}:
+                if event.get("status") in {"completed", "failed", "cancelled"}:
                     return
 
             while True:
                 try:
                     event = await asyncio.wait_for(queue.get(), timeout=15.0)
                     yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-                    if event.get("status") in {"completed", "failed"}:
+                    if event.get("status") in {"completed", "failed", "cancelled"}:
                         return
                 except asyncio.TimeoutError:
                     yield ": keepalive\n\n"

@@ -14,7 +14,7 @@ import httpx
 import psutil
 
 from backend.core.errors import AppError
-from backend.providers.llm.base import LENGTH_TARGETS, LLMChunk, build_vietnamese_story_prompt
+from backend.providers.llm.base import LLMChunk, stream_with_length_enforcement
 from backend.providers.llm.downloads import (
     download_file_resumable,
     extract_llama_archive,
@@ -397,6 +397,71 @@ class ManagedLlamaServerProvider:
             )
         return await self._start_server(queue)
 
+    async def _stream_chat_once(
+        self,
+        port: int,
+        target_model: str,
+        messages: list[dict[str, str]],
+        max_tokens: int,
+    ) -> AsyncIterator[LLMChunk]:
+        payload = {
+            "model": target_model,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+            "max_tokens": max_tokens,
+            "messages": messages,
+        }
+
+        timeout = httpx.Timeout(connect=5.0, read=120.0, write=10.0, pool=5.0)
+        prompt_tokens = 0
+        completion_tokens = 0
+
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream(
+                "POST",
+                f"http://127.0.0.1:{port}/v1/chat/completions",
+                json=payload,
+            ) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    stripped = line.strip()
+                    if not stripped or not stripped.startswith("data:"):
+                        continue
+                    data_str = stripped[5:].strip()
+                    if data_str == "[DONE]":
+                        yield LLMChunk(
+                            done=True,
+                            prompt_tokens=prompt_tokens,
+                            completion_tokens=completion_tokens,
+                            model=target_model,
+                        )
+                        return
+
+                    try:
+                        data = json.loads(data_str)
+                    except json.JSONDecodeError:
+                        continue
+
+                    usage = data.get("usage")
+                    if isinstance(usage, dict):
+                        prompt_tokens = int(usage.get("prompt_tokens") or prompt_tokens)
+                        completion_tokens = int(usage.get("completion_tokens") or completion_tokens)
+
+                    choices = data.get("choices") or []
+                    if not choices:
+                        continue
+                    delta = choices[0].get("delta") or {}
+                    content = delta.get("content") or ""
+                    if content:
+                        yield LLMChunk(text=content, model=target_model)
+
+        yield LLMChunk(
+            done=True,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            model=target_model,
+        )
+
     async def generate_story_stream(
         self,
         prompt: str,
@@ -406,7 +471,6 @@ class ManagedLlamaServerProvider:
         max_words: int = 5000,
     ) -> AsyncIterator[LLMChunk]:
         target_model = model or self.default_model
-        target_words = min(max_words, LENGTH_TARGETS.get(length, LENGTH_TARGETS["medium"]))
 
         queue: asyncio.Queue[LLMChunk | None] = asyncio.Queue()
 
@@ -431,85 +495,15 @@ class ManagedLlamaServerProvider:
             message_vi="Đang tạo truyện tiếng Việt...",
         )
 
-        system_prompt = build_vietnamese_story_prompt(target_words, max_words)
-        payload = {
-            "model": target_model,
-            "stream": True,
-            "stream_options": {"include_usage": True},
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": prompt},
-            ],
-        }
-
-        timeout = httpx.Timeout(connect=5.0, read=120.0, write=10.0, pool=5.0)
-        word_count = 0
-        prompt_tokens = 0
-        completion_tokens = 0
-
         try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                async with client.stream(
-                    "POST",
-                    f"http://127.0.0.1:{port}/v1/chat/completions",
-                    json=payload,
-                ) as resp:
-                    resp.raise_for_status()
-                    async for line in resp.aiter_lines():
-                        stripped = line.strip()
-                        if not stripped or not stripped.startswith("data:"):
-                            continue
-                        data_str = stripped[5:].strip()
-                        if data_str == "[DONE]":
-                            yield LLMChunk(
-                                done=True,
-                                prompt_tokens=prompt_tokens,
-                                completion_tokens=completion_tokens,
-                                model=target_model,
-                            )
-                            return
-
-                        try:
-                            data = json.loads(data_str)
-                        except json.JSONDecodeError:
-                            continue
-
-                        usage = data.get("usage")
-                        if isinstance(usage, dict):
-                            prompt_tokens = int(usage.get("prompt_tokens") or prompt_tokens)
-                            completion_tokens = int(usage.get("completion_tokens") or completion_tokens)
-
-                        choices = data.get("choices") or []
-                        if not choices:
-                            continue
-                        delta = choices[0].get("delta") or {}
-                        content = delta.get("content") or ""
-                        if not content:
-                            continue
-
-                        chunk_words = content.split()
-                        if word_count + len(chunk_words) >= max_words:
-                            remaining = max(0, max_words - word_count)
-                            if remaining > 0:
-                                trimmed = " ".join(chunk_words[:remaining])
-                                yield LLMChunk(text=trimmed, model=target_model)
-                            yield LLMChunk(
-                                done=True,
-                                prompt_tokens=prompt_tokens,
-                                completion_tokens=completion_tokens,
-                                model=target_model,
-                            )
-                            return
-
-                        word_count += len(chunk_words)
-                        yield LLMChunk(text=content, model=target_model)
-
-            yield LLMChunk(
-                done=True,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                model=target_model,
-            )
+            async for chunk in stream_with_length_enforcement(
+                prompt,
+                length=length,
+                model_name=target_model,
+                max_words=max_words,
+                stream_once_fn=lambda msgs, max_toks: self._stream_chat_once(port, target_model, msgs, max_toks),
+            ):
+                yield chunk
         except AppError:
             raise
         except httpx.HTTPError as exc:

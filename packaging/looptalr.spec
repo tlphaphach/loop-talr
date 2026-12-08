@@ -7,6 +7,8 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_sub
 ROOT = Path(SPECPATH).resolve().parent
 ASSETS_DIR = ROOT / "assets"
 FRONTEND_DIST = ROOT / "frontend" / "dist"
+WIN_ICON = ASSETS_DIR / "icon.ico"
+MAC_ICON = ASSETS_DIR / "icon.icns"
 
 datas = []
 binaries = []
@@ -15,20 +17,21 @@ if ASSETS_DIR.exists():
 if FRONTEND_DIST.exists():
     datas.append((str(FRONTEND_DIST), "frontend/dist"))
 
-for _pkg in ("piper_tts", "vieneu", "vieneu_utils"):
+for _pkg in ("piper_tts", "vieneu", "vieneu_utils", "faster_whisper"):
     try:
         datas += collect_data_files(_pkg)
     except Exception:
         pass
 
-_sea_datas, _sea_bins, _sea_hidden = ([], [], [])
-try:
-    _sea_datas, _sea_bins, _sea_hidden = collect_all("sea_g2p")
-except Exception:
-    pass
-
-datas += _sea_datas
-binaries += _sea_bins
+_extra_hidden = []
+for _native_pkg in ("sea_g2p", "faster_whisper", "ctranslate2", "onnxruntime", "av", "tokenizers"):
+    try:
+        _d, _b, _h = collect_all(_native_pkg)
+        datas += _d
+        binaries += _b
+        _extra_hidden += _h
+    except Exception:
+        pass
 
 hiddenimports = (
     collect_submodules("backend")
@@ -36,7 +39,7 @@ hiddenimports = (
     + collect_submodules("piper_tts")
     + collect_submodules("vieneu")
     + collect_submodules("vieneu_utils")
-    + _sea_hidden
+    + _extra_hidden
     + [
         "aiosqlite",
         "imageio_ffmpeg",
@@ -83,6 +86,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=str(WIN_ICON) if WIN_ICON.exists() else None,
 )
 
 coll = COLLECT(
@@ -99,11 +103,11 @@ coll = COLLECT(
 app = BUNDLE(
     coll,
     name="LoopTalr.app",
-    icon=None,
+    icon=str(MAC_ICON) if MAC_ICON.exists() else None,
     bundle_identifier="com.looptalr.desktop",
     info_plist={
         "CFBundleDisplayName": "LoopTalr",
-        "CFBundleShortVersionString": "0.3.0",
+        "CFBundleShortVersionString": "0.4.0",
         "NSHighResolutionCapable": True,
         "NSMicrophoneUsageDescription": "LoopTalr uses your microphone for offline Vietnamese voice input.",
     },

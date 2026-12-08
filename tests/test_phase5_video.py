@@ -218,3 +218,128 @@ async def test_strict_video_framing_presets(
     assert proj["export_preset"] == preset
     metrics = await client._test_app.state.projects_repo.get_step_metrics(pid)  # type: ignore[attr-defined]
     assert any(m["step_name"] == "render" for m in metrics)
+
+
+@pytest.mark.asyncio
+async def test_external_video_with_audio_renders_without_hang_and_zero_black_frames(
+    client: httpx.AsyncClient,
+    tmp_path: Path,
+) -> None:
+    composer = client._test_app.state.video_composer  # type: ignore[attr-defined]
+    storage = client._test_app.state.storage  # type: ignore[attr-defined]
+
+    created = (await client.post("/api/projects", json={"title": "External Audio Clip"})).json()
+    pid = created["id"]
+
+    # Create an external H.264 MP4 WITH a stereo AAC audio track (reproduces Issue #1)
+    ext_clip = tmp_path / "external_with_audio.mp4"
+    subprocess.run(
+        [
+            composer.ffmpeg_path,
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=320x240:d=1.5:r=30",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=1.5",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-ac",
+            "2",
+            str(ext_clip),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+    up = await client.post(
+        f"/api/projects/{pid}/video/background",
+        files={"file": (ext_clip.name, ext_clip.read_bytes(), "video/mp4")},
+    )
+    assert up.status_code == 200
+
+    wav_path = storage.ensure_project_dir(pid) / "narration.wav"
+    _create_silent_wav(wav_path, duration_sec=4.5)
+    await client.patch(
+        f"/api/projects/{pid}",
+        json={"audio_path": str(wav_path), "audio_duration_sec": 4.5},
+    )
+
+    render_resp = await client.post(
+        f"/api/projects/{pid}/video/render",
+        json={"export_preset": "keep_original"},
+    )
+    assert render_resp.status_code == 202
+    job_id = render_resp.json()["job_id"]
+
+    final_event = await _wait_for_render_job(client, job_id)
+    assert final_event["status"] == "completed", f"Render failed: {final_event}"
+    out_path = Path(final_event["result"]["output_path"])
+    assert out_path.exists()
+
+    # Verify zero black frames across loop boundaries (Issue #7)
+    bd = subprocess.run(
+        [
+            composer.ffmpeg_path,
+            "-hide_banner",
+            "-i",
+            str(out_path),
+            "-vf",
+            "blackdetect=d=0.02:pix_th=0.10",
+            "-an",
+            "-f",
+            "null",
+            "-",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "blackdetect" not in bd.stderr
+
+
+@pytest.mark.asyncio
+async def test_cancel_video_render_job(client: httpx.AsyncClient, tmp_path: Path) -> None:
+    import asyncio
+
+    composer = client._test_app.state.video_composer  # type: ignore[attr-defined]
+    storage = client._test_app.state.storage  # type: ignore[attr-defined]
+
+    created = (await client.post("/api/projects", json={"title": "Cancel Render"})).json()
+    pid = created["id"]
+
+    clip = tmp_path / "clip_cancel.mp4"
+    _create_test_mp4(composer.ffmpeg_path, clip, width=320, height=240, duration_sec=1.5)
+    await client.post(
+        f"/api/projects/{pid}/video/background",
+        files={"file": (clip.name, clip.read_bytes(), "video/mp4")},
+    )
+
+    wav_path = storage.ensure_project_dir(pid) / "narration.wav"
+    _create_silent_wav(wav_path, duration_sec=12.0)
+    await client.patch(
+        f"/api/projects/{pid}",
+        json={"audio_path": str(wav_path), "audio_duration_sec": 12.0},
+    )
+
+    render_resp = await client.post(
+        f"/api/projects/{pid}/video/render",
+        json={"export_preset": "youtube_16_9"},
+    )
+    assert render_resp.status_code == 202
+    job_id = render_resp.json()["job_id"]
+
+    await asyncio.sleep(0.15)
+    cancel_resp = await client.post(f"/api/jobs/{job_id}/cancel")
+    assert cancel_resp.status_code == 200
+    assert cancel_resp.json()["status"] == "cancelled"
+
+    await asyncio.sleep(0.4)
+    assert not client._test_app.state.jobs.heavy_job_semaphore.locked()  # type: ignore[attr-defined]

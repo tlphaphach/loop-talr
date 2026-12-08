@@ -173,3 +173,20 @@ def test_desktop_app_free_port_and_smoke_test(tmp_path: Path) -> None:
     port = desktop_app.find_free_port()
     assert 1024 <= port <= 65535
     assert desktop_app.run_smoke_test(data_dir=tmp_path / "desktop_smoke") is True
+
+
+def test_desktop_app_icons_and_packaging_specs() -> None:
+    root = Path(__file__).resolve().parent.parent
+    ico_path = root / "assets" / "icon.ico"
+    icns_path = root / "assets" / "icon.icns"
+    assert ico_path.is_file() and ico_path.stat().st_size > 1000
+    assert icns_path.is_file() and icns_path.stat().st_size > 1000
+
+    spec_text = (root / "packaging" / "looptalr.spec").read_text(encoding="utf-8")
+    assert "icon.ico" in spec_text
+    assert "icon.icns" in spec_text
+    assert "faster_whisper" in spec_text
+
+    wxs_text = (root / "packaging" / "looptalr.wxs").read_text(encoding="utf-8")
+    assert "LoopTalrIcon.ico" in wxs_text
+    assert "ARPPRODUCTICON" in wxs_text

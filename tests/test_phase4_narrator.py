@@ -290,3 +290,45 @@ async def test_narrator_errors_vbee_coming_soon_and_empty_story(client: httpx.As
     vbee_err = vbee_resp.json()
     assert vbee_err["error_code"] == "TTS_ENGINE_COMING_SOON"
     assert vbee_err["trace_id"]
+
+
+@pytest.mark.asyncio
+async def test_cancel_narrator_synthesis_job(client: httpx.AsyncClient) -> None:
+    import time as _time
+
+    app = client._test_app  # type: ignore[attr-defined]
+
+    class _SlowFakeTTSProvider(FakeTTSProvider):
+        def synthesize_chunk(
+            self,
+            text: str,
+            output_wav: Path,
+            voice: str,
+            speed: float,
+            options: dict[str, Any],
+        ) -> float:
+            _time.sleep(0.15)
+            return super().synthesize_chunk(text, output_wav, voice, speed, options)
+
+    app.state.tts_manager.providers["piper"] = _SlowFakeTTSProvider("piper")
+
+    create_resp = await client.post("/api/projects", json={"title": "Cancel TTS"})
+    proj_id = create_resp.json()["id"]
+    long_story = " ".join([f"Đây là câu chuyện số {i} rất hay và dài." for i in range(40)])
+    await client.patch(f"/api/projects/{proj_id}", json={"story_text": long_story})
+
+    gen_resp = await client.post(
+        f"/api/projects/{proj_id}/narrator/generate",
+        json={"engine": "piper", "voice": "voice_a", "speed": 1.0, "options": {}},
+    )
+    assert gen_resp.status_code == 202
+    job_id = gen_resp.json()["job_id"]
+
+    await asyncio.sleep(0.1)
+    cancel_resp = await client.post(f"/api/jobs/{job_id}/cancel")
+    assert cancel_resp.status_code == 200
+    assert cancel_resp.json()["status"] == "cancelled"
+
+    # Wait briefly for runner to unwind and verify semaphore is released
+    await asyncio.sleep(0.3)
+    assert not app.state.jobs.heavy_job_semaphore.locked()

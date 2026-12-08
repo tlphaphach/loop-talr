@@ -6,7 +6,10 @@ import math
 import re
 import shutil
 import subprocess
+import sys
+import threading
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +72,36 @@ def _parse_rate(rate_str: str | None) -> float:
         return round(float(rate_str), 2)
     except ValueError:
         return 30.0
+
+
+def _popen_kwargs() -> dict[str, Any]:
+    if sys.platform == "win32":
+        return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+    return {}
+
+
+def _drain_stream(stream: Any, buf: deque[str]) -> None:
+    if stream is None:
+        return
+    try:
+        for line in stream:
+            buf.append(line.rstrip("\r\n"))
+    except Exception:
+        pass
+
+
+def _terminate_process(proc: subprocess.Popen[Any]) -> None:
+    if proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+        proc.wait(timeout=2.0)
+    except Exception:
+        try:
+            proc.kill()
+            proc.wait(timeout=2.0)
+        except Exception:
+            pass
 
 
 def _invalid_video_error(detail: str) -> AppError:
@@ -140,6 +173,7 @@ class FFmpegVideoComposer:
             text=True,
             encoding="utf-8",
             errors="replace",
+            **_popen_kwargs(),
         )
         if proc.returncode != 0:
             raise _invalid_video_error("ffprobe failed")
@@ -182,6 +216,7 @@ class FFmpegVideoComposer:
             text=True,
             encoding="utf-8",
             errors="replace",
+            **_popen_kwargs(),
         )
         stderr = proc.stderr or ""
         video_match = _VIDEO_STREAM_RE.search(stderr)
@@ -221,16 +256,43 @@ class FFmpegVideoComposer:
             "setsar=1"
         )
 
-    def _run_ffmpeg_sync(self, cmd: list[str], error_code: str = "VIDEO_RENDER_FAILED") -> None:
-        proc = subprocess.run(
+    def _run_ffmpeg_sync(
+        self,
+        cmd: list[str],
+        error_code: str = "VIDEO_RENDER_FAILED",
+        cancel_event: threading.Event | None = None,
+    ) -> None:
+        proc = subprocess.Popen(
             cmd,
-            capture_output=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
             errors="replace",
+            **_popen_kwargs(),
         )
-        if proc.returncode != 0:
-            tail = (proc.stderr or "").strip()[-400:]
+        stderr_lines: deque[str] = deque(maxlen=200)
+        stderr_thread = threading.Thread(
+            target=_drain_stream,
+            args=(proc.stderr, stderr_lines),
+            daemon=True,
+        )
+        stderr_thread.start()
+
+        try:
+            while True:
+                if cancel_event and cancel_event.is_set():
+                    _terminate_process(proc)
+                    raise asyncio.CancelledError("Video processing cancelled")
+                ret = proc.poll()
+                if ret is not None:
+                    break
+                time.sleep(0.1)
+        finally:
+            stderr_thread.join(timeout=2.0)
+
+        if ret != 0:
+            tail = "\n".join(stderr_lines).strip()[-400:]
             raise AppError(
                 error_code=error_code,
                 status_code=500,
@@ -249,6 +311,7 @@ class FFmpegVideoComposer:
         target_resolution: str,
         used_preframe: bool,
         emit_progress: ProgressCallback | None,
+        cancel_event: threading.Event | None = None,
     ) -> None:
         proc = subprocess.Popen(
             cmd,
@@ -258,49 +321,81 @@ class FFmpegVideoComposer:
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            **_popen_kwargs(),
         )
         assert proc.stdout is not None
+        stderr_lines: deque[str] = deque(maxlen=200)
+        stderr_thread = threading.Thread(
+            target=_drain_stream,
+            args=(proc.stderr, stderr_lines),
+            daemon=True,
+        )
+        stderr_thread.start()
+
+        stop_watcher = threading.Event()
+
+        def _watch_cancel() -> None:
+            while not stop_watcher.is_set():
+                if cancel_event and cancel_event.is_set():
+                    _terminate_process(proc)
+                    return
+                stop_watcher.wait(0.1)
+
+        watcher_thread = threading.Thread(target=_watch_cancel, daemon=True)
+        watcher_thread.start()
+
         state: dict[str, str] = {}
         last_emit = 0.0
 
-        for raw_line in proc.stdout:
-            line = raw_line.strip()
-            if "=" not in line:
-                continue
-            key, val = line.split("=", 1)
-            state[key] = val
-            if key == "progress":
-                out_time_sec = 0.0
-                if "out_time_us" in state and state["out_time_us"].isdigit():
-                    out_time_sec = int(state["out_time_us"]) / 1_000_000.0
-                elif "out_time_ms" in state and state["out_time_ms"].isdigit():
-                    out_time_sec = int(state["out_time_ms"]) / 1_000_000.0
+        try:
+            for raw_line in proc.stdout:
+                if cancel_event and cancel_event.is_set():
+                    _terminate_process(proc)
+                    raise asyncio.CancelledError("Video render cancelled")
+                line = raw_line.strip()
+                if "=" not in line:
+                    continue
+                key, val = line.split("=", 1)
+                state[key] = val
+                if key == "progress":
+                    out_time_sec = 0.0
+                    if "out_time_us" in state and state["out_time_us"].isdigit():
+                        out_time_sec = int(state["out_time_us"]) / 1_000_000.0
+                    elif "out_time_ms" in state and state["out_time_ms"].isdigit():
+                        out_time_sec = int(state["out_time_ms"]) / 1_000_000.0
 
-                now = time.monotonic()
-                if emit_progress and (val == "end" or (now - last_emit) >= 0.2):
-                    last_emit = now
-                    ratio = min(1.0, out_time_sec / max(0.1, audio_duration_sec))
-                    pct = 45.0 + ratio * 47.0
-                    emit_progress(
-                        "rendering_video",
-                        round(pct, 1),
-                        f"Looping background & merging narration ({int(round(ratio * 100))}%)",
-                        f"Đang lặp video nền & ghép thuyết minh ({int(round(ratio * 100))}%)",
-                        {
-                            "ffmpeg_speed": state.get("speed", "-"),
-                            "ffmpeg_fps": state.get("fps", "-"),
-                            "out_time_sec": round(out_time_sec, 2),
-                            "loop_count": loop_count,
-                            "preset": preset,
-                            "target_resolution": target_resolution,
-                            "used_preframe": used_preframe,
-                        },
-                    )
+                    now = time.monotonic()
+                    if emit_progress and (val == "end" or (now - last_emit) >= 0.2):
+                        last_emit = now
+                        ratio = min(1.0, out_time_sec / max(0.1, audio_duration_sec))
+                        pct = 45.0 + ratio * 47.0
+                        emit_progress(
+                            "rendering_video",
+                            round(pct, 1),
+                            f"Looping background & merging narration ({int(round(ratio * 100))}%)",
+                            f"Đang lặp video nền & ghép thuyết minh ({int(round(ratio * 100))}%)",
+                            {
+                                "ffmpeg_speed": state.get("speed", "-"),
+                                "ffmpeg_fps": state.get("fps", "-"),
+                                "out_time_sec": round(out_time_sec, 2),
+                                "loop_count": loop_count,
+                                "preset": preset,
+                                "target_resolution": target_resolution,
+                                "used_preframe": used_preframe,
+                            },
+                        )
 
-        stderr_output = proc.stderr.read() if proc.stderr else ""
-        returncode = proc.wait()
+            returncode = proc.wait()
+        finally:
+            stop_watcher.set()
+            watcher_thread.join(timeout=2.0)
+            stderr_thread.join(timeout=2.0)
+
+        if cancel_event and cancel_event.is_set():
+            raise asyncio.CancelledError("Video render cancelled")
+
         if returncode != 0:
-            tail = stderr_output.strip()[-400:]
+            tail = "\n".join(stderr_lines).strip()[-400:]
             raise AppError(
                 error_code="VIDEO_RENDER_FAILED",
                 status_code=500,
@@ -319,9 +414,13 @@ class FFmpegVideoComposer:
         preset: ExportPreset,
         audio_duration_sec: float,
         on_progress: ProgressCallback | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> RenderResult:
         started_perf = time.perf_counter()
         ffmpeg = self._require_ffmpeg()
+
+        if cancel_event and cancel_event.is_set():
+            raise asyncio.CancelledError("Video render cancelled")
 
         if not audio_path.exists() or not audio_path.is_file():
             raise AppError(
@@ -339,11 +438,16 @@ class FFmpegVideoComposer:
         if preset in _PRESET_TARGETS:
             target_w, target_h = _PRESET_TARGETS[preset]
             used_preframe = True
+            vf_expr = self._build_safe_contain_filter(target_w, target_h)
         else:
-            target_w, target_h = meta.width, meta.height
-            used_preframe = (
-                meta.codec.lower() not in {"h264", "avc1"}
-                or bg_path.suffix.lower() not in {".mp4", ".mov", ".m4v"}
+            target_w = meta.width - (meta.width % 2)
+            target_h = meta.height - (meta.height % 2)
+            target_w = max(2, target_w)
+            target_h = max(2, target_h)
+            used_preframe = False
+            vf_expr = (
+                f"scale={target_w}:{target_h},"
+                "setsar=1"
             )
 
         target_resolution = f"{target_w}x{target_h}"
@@ -362,82 +466,84 @@ class FFmpegVideoComposer:
             if on_progress:
                 loop.call_soon_threadsafe(on_progress, stage, progress, msg_en, msg_vi, tech)
 
-        loop_source = bg_path
-        if used_preframe:
-            if on_progress:
-                on_progress(
-                    "preframing",
-                    20.0,
-                    f"Pre-framing clip safely to {target_resolution} (no cropping)...",
-                    f"Đang căn chỉnh khung hình an toàn {target_resolution} (không cắt xén)...",
-                    {
-                        "preset": preset,
-                        "source_resolution": f"{meta.width}x{meta.height}",
-                        "target_resolution": target_resolution,
-                        "loop_count": loop_count,
-                        "used_preframe": True,
-                    },
-                )
+        if on_progress:
+            on_progress(
+                "preframing",
+                20.0,
+                f"Preparing seamless zero-B-frame loop clip ({target_resolution})...",
+                f"Đang chuẩn bị đoạn lặp mượt ({target_resolution})...",
+                {
+                    "preset": preset,
+                    "source_resolution": f"{meta.width}x{meta.height}",
+                    "target_resolution": target_resolution,
+                    "loop_count": loop_count,
+                    "used_preframe": used_preframe,
+                },
+            )
 
-            preframed_path = tmp_dir / f"preframed_{preset}.mp4"
-            preframe_cmd = [
-                ffmpeg,
-                "-y",
-                "-i",
-                str(bg_path),
-                "-vf",
-                self._build_safe_contain_filter(target_w, target_h),
-                "-c:v",
-                "libx264",
-                "-preset",
-                "veryfast",
-                "-crf",
-                "20",
-                "-pix_fmt",
-                "yuv420p",
-                "-an",
-                "-movflags",
-                "+faststart",
-                str(preframed_path),
-            ]
-            await asyncio.to_thread(self._run_ffmpeg_sync, preframe_cmd)
-            loop_source = preframed_path
+        mezzanine_path = tmp_dir / f"mezzanine_{preset}.mp4"
+        gop_size = str(max(15, int(round(meta.fps or 30))))
+        preframe_cmd = [
+            ffmpeg,
+            "-y",
+            "-loglevel",
+            "warning",
+            "-i",
+            str(bg_path),
+            "-vf",
+            vf_expr,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-bf",
+            "0",
+            "-flags",
+            "+cgop",
+            "-g",
+            gop_size,
+            "-an",
+            "-movflags",
+            "+faststart",
+            str(mezzanine_path),
+        ]
+        await asyncio.to_thread(self._run_ffmpeg_sync, preframe_cmd, "VIDEO_RENDER_FAILED", cancel_event)
 
-            if on_progress:
-                on_progress(
-                    "preframing",
-                    42.0,
-                    f"Safe frame prepared ({target_resolution}). Starting stream-copy loop...",
-                    f"Đã chuẩn bị xong khung hình an toàn ({target_resolution}). Bắt đầu ghép vòng lặp...",
-                    {
-                        "preset": preset,
-                        "target_resolution": target_resolution,
-                        "loop_count": loop_count,
-                        "used_preframe": True,
-                    },
-                )
-        else:
-            if on_progress:
-                on_progress(
-                    "preframing",
-                    42.0,
-                    f"Keep Original selected ({target_resolution}) — skipping re-encode...",
-                    f"Đã chọn Giữ Nguyên Gốc ({target_resolution}) — bỏ qua mã hóa lại...",
-                    {
-                        "preset": preset,
-                        "target_resolution": target_resolution,
-                        "loop_count": loop_count,
-                        "used_preframe": False,
-                    },
-                )
+        if on_progress:
+            on_progress(
+                "preframing",
+                42.0,
+                f"Seamless loop clip ready ({target_resolution}). Starting stream-copy loop...",
+                f"Đã chuẩn bị xong đoạn lặp mượt ({target_resolution}). Bắt đầu ghép vòng lặp...",
+                {
+                    "preset": preset,
+                    "target_resolution": target_resolution,
+                    "loop_count": loop_count,
+                    "used_preframe": used_preframe,
+                },
+            )
 
+        concat_list = tmp_dir / "loop_concat.txt"
+        escaped_mezzanine = str(mezzanine_path.resolve()).replace("\\", "/").replace("'", "'\\''")
+        concat_lines = "\n".join(f"file '{escaped_mezzanine}'" for _ in range(loop_count + 1)) + "\n"
+        concat_list.write_text(concat_lines, encoding="utf-8")
+
+        tmp_output_path = tmp_dir / "output.tmp.mp4"
         loop_cmd = [
             ffmpeg,
             "-y",
-            "-stream_loop",
-            "-1",
+            "-loglevel",
+            "warning",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
             "-i",
-            str(loop_source),
+            str(concat_list),
             "-i",
             str(audio_path),
             "-map",
@@ -458,7 +564,7 @@ class FFmpegVideoComposer:
             "-progress",
             "pipe:1",
             "-nostats",
-            str(output_path),
+            str(tmp_output_path),
         ]
 
         await asyncio.to_thread(
@@ -470,6 +576,7 @@ class FFmpegVideoComposer:
             target_resolution,
             used_preframe,
             _thread_progress,
+            cancel_event,
         )
 
         if on_progress:
@@ -485,7 +592,7 @@ class FFmpegVideoComposer:
                 },
             )
 
-        out_meta = await asyncio.to_thread(self.probe, output_path, False)
+        out_meta = await asyncio.to_thread(self.probe, tmp_output_path, False)
         if preset in _PRESET_TARGETS:
             exp_w, exp_h = _PRESET_TARGETS[preset]
             if out_meta.width != exp_w or out_meta.height != exp_h:
@@ -501,6 +608,8 @@ class FFmpegVideoComposer:
                         f"không khớp với {exp_w}x{exp_h}."
                     ),
                 )
+
+        tmp_output_path.replace(output_path)
 
         duration_ms = int((time.perf_counter() - started_perf) * 1000)
         return RenderResult(

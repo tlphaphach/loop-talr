@@ -131,7 +131,10 @@
     "narrationReady": "Âm Thanh Thuyết Minh Đã Sẵn Sàng",
     "durationLabel": "Thời lượng",
     "emptyStoryWarning": "Nội dung truyện đang trống. Hãy quay lại Bước 1 để viết hoặc dán truyện trước khi tạo giọng đọc.",
-    "sampleReadyLabel": "Bản nghe thử"
+    "sampleReadyLabel": "Bản nghe thử",
+    "cancelGeneration": "Hủy",
+    "cancelling": "Đang hủy...",
+    "cancelledNotice": "Đã hủy tạo giọng đọc."
   },
   "background": {
     "previewTitle": "Xem Trước Video Nền",
@@ -180,7 +183,10 @@
     "copied": "Đã sao chép!",
     "backToBackground": "Quay lại Video Nền",
     "rerender": "Xuất Lại Video",
-    "continueToReport": "Tiếp Tục Xem Báo Cáo"
+    "continueToReport": "Tiếp Tục Xem Báo Cáo",
+    "cancelRender": "Hủy Xuất Video",
+    "cancelling": "Đang hủy...",
+    "cancelledTitle": "Đã hủy xuất video"
   },
   "report": {
     "exportComplete": "Xuất Video Hoàn Tất",

@@ -303,7 +303,7 @@ export function subscribeJobEvents(
     try {
       const parsed = JSON.parse(msg.data) as JobEvent;
       callbacks.onEvent(parsed);
-      if (parsed.status === "completed" || parsed.status === "failed") {
+      if (parsed.status === "completed" || parsed.status === "failed" || parsed.status === "cancelled") {
         es.close();
       }
     } catch {
@@ -315,6 +315,12 @@ export function subscribeJobEvents(
     callbacks.onError?.();
   };
   return () => es.close();
+}
+
+export async function cancelJob(jobId: string): Promise<JobResponse> {
+  return request<JobResponse>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
+    method: "POST",
+  });
 }
 
 export async function getBackgroundInfo(projectId: string): Promise<BackgroundInfo> {

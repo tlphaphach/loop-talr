@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import shutil
+import threading
 import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -171,6 +172,7 @@ class TTSManager:
         ffmpeg_path: str | None = None,
         on_progress: ProgressCallback | None = None,
         on_download_progress: Callable[[int, int, str], Any] | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
         chunks = split_into_chunks(text)
         if not chunks:
@@ -206,10 +208,15 @@ class TTSManager:
         resumed_count = 0
         total = len(chunks)
 
+        if cancel_event and cancel_event.is_set():
+            raise asyncio.CancelledError("TTS synthesis cancelled")
+
         # Ensure provider is validated & loaded once before chunk loop
         await asyncio.to_thread(self.prepare_engine, engine_id, voice)
 
         for idx, chunk_text in enumerate(chunks, start=1):
+            if cancel_event and cancel_event.is_set():
+                raise asyncio.CancelledError("TTS synthesis cancelled")
             chunk_path = chunks_dir / f"chunk_{idx:04d}.wav"
             chunk_paths.append(chunk_path)
 
@@ -226,9 +233,14 @@ class TTSManager:
                     speed,
                     options,
                 )
+            if cancel_event and cancel_event.is_set():
+                raise asyncio.CancelledError("TTS synthesis cancelled")
             chunk_ms = (time.perf_counter() - t0) * 1000.0
             if on_progress is not None:
                 await on_progress(idx, total, resumed_count, chunk_ms)
+
+        if cancel_event and cancel_event.is_set():
+            raise asyncio.CancelledError("TTS synthesis cancelled")
 
         out_wav = storage.ensure_project_dir(project_id) / "narration.wav"
         duration_sec = await asyncio.to_thread(concat_wav_chunks, chunk_paths, out_wav, ffmpeg_path)

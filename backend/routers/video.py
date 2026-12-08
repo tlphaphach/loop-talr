@@ -327,6 +327,7 @@ async def render_project_video(
                 preset=preset,
                 audio_duration_sec=audio_duration_sec,
                 on_progress=_on_render_progress,
+                cancel_event=job.cancel_event,
             )
         finally:
             storage.cleanup_tmp(project_id)

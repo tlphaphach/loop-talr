@@ -131,7 +131,10 @@
     "narrationReady": "Narration Audio Ready",
     "durationLabel": "Duration",
     "emptyStoryWarning": "Your story is empty. Go back to Step 1 to write or paste a story before generating narration.",
-    "sampleReadyLabel": "Sample preview"
+    "sampleReadyLabel": "Sample preview",
+    "cancelGeneration": "Cancel",
+    "cancelling": "Cancelling...",
+    "cancelledNotice": "Narration generation was cancelled."
   },
   "background": {
     "previewTitle": "Background Preview",
@@ -180,7 +183,10 @@
     "copied": "Copied!",
     "backToBackground": "Back to Background",
     "rerender": "Re-render Video",
-    "continueToReport": "Continue to Report"
+    "continueToReport": "Continue to Report",
+    "cancelRender": "Cancel Render",
+    "cancelling": "Cancelling...",
+    "cancelledTitle": "Video rendering cancelled"
   },
   "report": {
     "exportComplete": "Export Complete",

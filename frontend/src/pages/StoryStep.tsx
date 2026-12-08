@@ -73,6 +73,8 @@ export function StoryStep({
   const audioChunksRef = useRef<Blob[]>([]);
   const promptTimerRef = useRef<number | null>(null);
   const storyTimerRef = useRef<number | null>(null);
+  const promptTextRef = useRef(promptText);
+  promptTextRef.current = promptText;
 
   // Sync local state when switching between projects
   useEffect(() => {
@@ -191,22 +193,33 @@ export function StoryStep({
       recorder.onstop = async () => {
         stream.getTracks().forEach((tr) => tr.stop());
         mediaStreamRef.current = null;
-        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        const resolvedMime = recorder.mimeType || "audio/webm";
+        const blob = new Blob(audioChunksRef.current, { type: resolvedMime });
         audioChunksRef.current = [];
         if (blob.size === 0) return;
+
+        const lowerMime = resolvedMime.toLowerCase();
+        const ext =
+          lowerMime.includes("mp4") || lowerMime.includes("aac")
+            ? ".m4a"
+            : lowerMime.includes("ogg")
+              ? ".ogg"
+              : lowerMime.includes("wav")
+                ? ".wav"
+                : ".webm";
 
         setIsTranscribing(true);
         try {
           const result = await transcribeStoryAudio(
             project.id,
             blob,
-            "voice_prompt.webm",
-            lang === "vi" ? "vi" : "vi",
+            `voice_prompt${ext}`,
+            "vi",
           );
-          if (result.text.trim()) {
-            const combined = promptText.trim()
-              ? `${promptText.trim()} ${result.text.trim()}`
-              : result.text.trim();
+          const transcript = result.text.trim();
+          if (transcript) {
+            const currentPrompt = promptTextRef.current.trim();
+            const combined = currentPrompt ? `${currentPrompt} ${transcript}` : transcript;
             setPromptText(combined);
             await onUpdateProject({ prompt_text: combined });
           }

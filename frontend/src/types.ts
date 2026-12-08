@@ -194,7 +194,7 @@ export interface JobEvent {
   project_id: string;
   job_type: string;
   trace_id: string;
-  status: "queued" | "running" | "completed" | "failed";
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
   stage: string;
   progress: number;
   message_en: string;

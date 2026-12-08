@@ -12,9 +12,11 @@ import {
   Sparkles,
   Volume2,
   AlertTriangle,
+  XCircle,
 } from "lucide-react";
 import {
   ApiError,
+  cancelJob,
   getNarratorAudioUrl,
   getProject,
   getTTSEngines,
@@ -88,13 +90,25 @@ export function NarratorStep({
   const [downloadingModel, setDownloadingModel] = useState(false);
   const [sampling, setSampling] = useState(false);
   const [sampleResult, setSampleResult] = useState<NarratorSampleResponse | null>(null);
+  const [sampleAudioSrc, setSampleAudioSrc] = useState<string | null>(null);
 
   const [generating, setGenerating] = useState(false);
+  const [activeJobId, setActiveJobId] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const [jobEvent, setJobEvent] = useState<JobEvent | null>(null);
   const [showTech, setShowTech] = useState(false);
 
   const initializedRef = useRef(false);
   const unsubRef = useRef<(() => void) | null>(null);
+  const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const stopSampleAudio = () => {
+    const el = sampleAudioRef.current;
+    if (el) {
+      el.pause();
+      el.currentTime = 0;
+    }
+  };
 
   // Load TTS engines and remembered defaults on mount / project switch
   useEffect(() => {
@@ -147,10 +161,11 @@ export function NarratorStep({
     };
   }, [project.id]);
 
-  // Cleanup SSE subscription on unmount
+  // Cleanup SSE subscription & sample audio on unmount
   useEffect(() => {
     return () => {
       unsubRef.current?.();
+      stopSampleAudio();
     };
   }, []);
 
@@ -185,11 +200,13 @@ export function NarratorStep({
 
   const handleSelectEngine = (eng: TTSEngineInfo) => {
     if (eng.status === "coming_soon") return;
+    stopSampleAudio();
     setSelectedEngine(eng.id);
     const nextVoice = eng.voices[0]?.id || "";
     setSelectedVoice(nextVoice);
     setOptions(buildDefaultOptions(eng, options));
     setSampleResult(null);
+    setSampleAudioSrc(null);
   };
 
   const ensureEngineDownloaded = async (forceReplace: boolean): Promise<boolean> => {
@@ -204,6 +221,8 @@ export function NarratorStep({
         voice: selectedVoice,
         force_replace: forceReplace,
       });
+      setActiveJobId(job.job_id);
+      setCancelling(false);
 
       return await new Promise<boolean>((resolve) => {
         unsubRef.current = subscribeJobEvents(job.job_id, {
@@ -211,6 +230,8 @@ export function NarratorStep({
             setJobEvent(ev);
             if (ev.status === "completed") {
               setDownloadingModel(false);
+              setActiveJobId(null);
+              setCancelling(false);
               try {
                 const res = await getTTSEngines();
                 setEngines(res.engines);
@@ -218,8 +239,15 @@ export function NarratorStep({
                 // ignore refresh error
               }
               resolve(true);
+            } else if (ev.status === "cancelled") {
+              setDownloadingModel(false);
+              setActiveJobId(null);
+              setCancelling(false);
+              resolve(false);
             } else if (ev.status === "failed") {
               setDownloadingModel(false);
+              setActiveJobId(null);
+              setCancelling(false);
               if (ev.error) {
                 onError(new ApiError(ev.error, 500));
               }
@@ -228,6 +256,8 @@ export function NarratorStep({
           },
           onError: () => {
             setDownloadingModel(false);
+            setActiveJobId(null);
+            setCancelling(false);
             resolve(false);
           },
         });
@@ -241,6 +271,7 @@ export function NarratorStep({
 
   const handleHearSample = async () => {
     if (!currentEngine || currentEngine.status !== "ready") return;
+    stopSampleAudio();
     onError(null);
     if (!currentEngine.model_cached) {
       const ok = await ensureEngineDownloaded(false);
@@ -255,6 +286,7 @@ export function NarratorStep({
         options,
       });
       setSampleResult(res);
+      setSampleAudioSrc(`${res.audio_url}&t=${Date.now()}`);
     } catch (err) {
       onError(err instanceof ApiError ? err : String(err));
     } finally {
@@ -265,6 +297,7 @@ export function NarratorStep({
   const handleGenerateNarration = async () => {
     if (!currentEngine || currentEngine.status !== "ready") return;
     if (!project.story_text.trim()) return;
+    stopSampleAudio();
     onError(null);
     setGenerating(true);
     setJobEvent(null);
@@ -277,12 +310,16 @@ export function NarratorStep({
         speed,
         options,
       });
+      setActiveJobId(job.job_id);
+      setCancelling(false);
 
       unsubRef.current = subscribeJobEvents(job.job_id, {
         onEvent: async (ev) => {
           setJobEvent(ev);
           if (ev.status === "completed") {
             setGenerating(false);
+            setActiveJobId(null);
+            setCancelling(false);
             try {
               const [fresh, enginesRes] = await Promise.all([
                 getProject(project.id),
@@ -293,8 +330,14 @@ export function NarratorStep({
             } catch {
               // ignore refresh error
             }
+          } else if (ev.status === "cancelled") {
+            setGenerating(false);
+            setActiveJobId(null);
+            setCancelling(false);
           } else if (ev.status === "failed") {
             setGenerating(false);
+            setActiveJobId(null);
+            setCancelling(false);
             if (ev.error) {
               onError(new ApiError(ev.error, 500));
             }
@@ -302,11 +345,25 @@ export function NarratorStep({
         },
         onError: () => {
           setGenerating(false);
+          setActiveJobId(null);
+          setCancelling(false);
         },
       });
     } catch (err) {
       setGenerating(false);
+      setActiveJobId(null);
+      setCancelling(false);
       onError(err instanceof ApiError ? err : String(err));
+    }
+  };
+
+  const handleCancelActiveJob = async () => {
+    if (!activeJobId || cancelling) return;
+    setCancelling(true);
+    try {
+      await cancelJob(activeJobId);
+    } catch {
+      // SSE or completion will resolve state
     }
   };
 
@@ -448,8 +505,10 @@ export function NarratorStep({
                   id="narrator-voice-select"
                   value={selectedVoice}
                   onChange={(e) => {
+                    stopSampleAudio();
                     setSelectedVoice(e.target.value);
                     setSampleResult(null);
+                    setSampleAudioSrc(null);
                   }}
                   className="w-full min-h-[48px] appearance-none pl-4 pr-11 rounded-xl bg-cream border border-warm-border text-base font-medium text-ink cursor-pointer focus:outline-none focus:ring-2 focus:ring-sunny"
                 >
@@ -570,9 +629,22 @@ export function NarratorStep({
                 )}
               </div>
             </div>
-            <span className="text-sm font-bold text-ink">
-              {Math.round(jobEvent?.progress ?? 0)}%
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-sm font-bold text-ink">
+                {Math.round(jobEvent?.progress ?? 0)}%
+              </span>
+              {activeJobId && (
+                <button
+                  type="button"
+                  disabled={cancelling}
+                  onClick={handleCancelActiveJob}
+                  className="min-h-[36px] px-3.5 rounded-xl bg-coral-bg border border-coral text-coral-text text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-50 transition-opacity"
+                >
+                  <XCircle className="w-4 h-4" />
+                  <span>{cancelling ? t("narrator.cancelling") : t("narrator.cancelGeneration")}</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="w-full h-3 rounded-full bg-hero overflow-hidden">
@@ -631,12 +703,12 @@ export function NarratorStep({
             <span>{sampling ? t("narrator.generatingSample") : t("narrator.hearSample")}</span>
           </button>
 
-          {sampleResult && (
+          {sampleResult && sampleAudioSrc && (
             <div className="flex items-center gap-3 rounded-xl bg-card border border-warm-border px-3 py-1.5 shadow-soft">
               <span className="text-xs font-bold text-ink-muted">
                 {formatDuration(sampleResult.duration_sec)}
               </span>
-              <audio controls autoPlay src={`${sampleResult.audio_url}&t=${Date.now()}`} className="h-9" />
+              <audio ref={sampleAudioRef} controls autoPlay src={sampleAudioSrc} className="h-9" />
             </div>
           )}
         </div>

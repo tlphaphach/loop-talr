@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import {
   ApiError,
+  cancelJob,
   getOutputVideoUrl,
   getProject,
   startVideoRender,
@@ -52,13 +53,20 @@ export function RenderStep({
   const [techLines, setTechLines] = useState<string[]>([]);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [starting, setStarting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const unsubRef = useRef<(() => void) | null>(null);
 
+  const isCancelled = jobEvent?.status === "cancelled";
   const isRunning = Boolean(
-    activeJobId && (!jobEvent || (jobEvent.status !== "completed" && jobEvent.status !== "failed")),
+    activeJobId &&
+      (!jobEvent ||
+        (jobEvent.status !== "completed" &&
+          jobEvent.status !== "failed" &&
+          jobEvent.status !== "cancelled")),
   );
   const isCompleted =
-    jobEvent?.status === "completed" || (!activeJobId && Boolean(project.output_video_path));
+    jobEvent?.status === "completed" ||
+    ((!activeJobId || isCancelled) && Boolean(project.output_video_path));
   const isFailed = jobEvent?.status === "failed";
 
   // Elapsed timer while rendering
@@ -106,13 +114,18 @@ export function RenderStep({
         }
 
         if (ev.status === "completed") {
+          setCancelling(false);
           try {
             const latest = await getProject(project.id);
             onProjectSynced(latest);
           } catch {
             // ignore sync error
           }
+        } else if (ev.status === "cancelled") {
+          setCancelling(false);
+          onSetActiveJobId(null);
         } else if (ev.status === "failed" && ev.error) {
+          setCancelling(false);
           onError(new ApiError(ev.error, 500));
         }
       },
@@ -126,6 +139,7 @@ export function RenderStep({
 
   const handleTriggerRender = async () => {
     setStarting(true);
+    setCancelling(false);
     onError(null);
     try {
       const job = await startVideoRender(project.id, project.export_preset || "keep_original");
@@ -134,6 +148,16 @@ export function RenderStep({
       onError(err instanceof ApiError ? err : String(err));
     } finally {
       setStarting(false);
+    }
+  };
+
+  const handleCancelRender = async () => {
+    if (!activeJobId || cancelling) return;
+    setCancelling(true);
+    try {
+      await cancelJob(activeJobId);
+    } catch {
+      // SSE handler will clear running state
     }
   };
 
@@ -181,6 +205,8 @@ export function RenderStep({
           <h2 className="text-2xl sm:text-3xl font-bold text-ink">
             {isFailed
               ? t("render.failedTitle")
+              : isCancelled
+              ? t("render.cancelledTitle")
               : isCompleted
               ? t("render.readyTitle")
               : activeJobId
@@ -285,7 +311,19 @@ export function RenderStep({
           </button>
 
           <div className="flex flex-wrap items-center gap-3">
-            {(!activeJobId || isCompleted || isFailed) && (
+            {isRunning && activeJobId && (
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={handleCancelRender}
+                className="min-h-[48px] px-5 rounded-xl bg-coral-bg border border-coral text-coral-text font-bold inline-flex items-center gap-2 hover:opacity-90 disabled:opacity-50 transition-opacity"
+              >
+                <XCircle className="w-4 h-4" />
+                <span>{cancelling ? t("render.cancelling") : t("render.cancelRender")}</span>
+              </button>
+            )}
+
+            {(!activeJobId || isCompleted || isFailed || isCancelled) && (
               <button
                 type="button"
                 disabled={starting || !project.audio_path}

@@ -240,3 +240,97 @@ async def test_story_transcribe_empty_audio_and_missing_project(client: httpx.As
     )
     assert missing_resp.status_code == 404
     assert missing_resp.json()["error_code"] == "PROJECT_NOT_FOUND"
+
+
+async def test_story_length_enforcement_continuation() -> None:
+    from backend.providers.llm.base import stream_with_length_enforcement
+
+    calls: list[list[dict[str, str]]] = []
+
+    async def _fake_stream_once(messages: list[dict[str, str]], max_tokens: int):
+        calls.append(messages)
+        # Each pass emits ~600 words
+        chunk_text = " ".join(["truyện"] * 600)
+        yield LLMChunk(text=chunk_text, model="qwen2.5:3b")
+        yield LLMChunk(done=True, prompt_tokens=50, completion_tokens=600, model="qwen2.5:3b")
+
+    collected: list[str] = []
+    stages: list[str] = []
+    done_chunks: list[LLMChunk] = []
+
+    async for chunk in stream_with_length_enforcement(
+        "Một câu chuyện về khu rừng cổ tích",
+        length="medium",
+        model_name="qwen2.5:3b",
+        max_words=5000,
+        stream_once_fn=_fake_stream_once,
+    ):
+        if chunk.stage:
+            stages.append(chunk.stage)
+        if chunk.text:
+            collected.append(chunk.text)
+        if chunk.done:
+            done_chunks.append(chunk)
+
+    full_text = "".join(collected)
+    word_count = len(full_text.split())
+    # Medium target is 2500, min_target is 2125 (85%) -> 4 passes of 600 = 2400 words
+    assert word_count >= 2125
+    assert word_count <= 5000
+    assert len(calls) == 4
+    assert "expanding_story" in stages
+    assert len(done_chunks) == 1
+    assert done_chunks[0].completion_tokens == 2400
+
+
+def test_stt_normalizes_audio_via_ffmpeg(tmp_path: Path) -> None:
+    import imageio_ffmpeg
+    import numpy as np
+    import subprocess
+    import wave
+    from types import SimpleNamespace
+    from backend.providers.stt.faster_whisper import FasterWhisperSTTProvider, _load_wav_as_float32, _normalize_to_wav
+
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    src_m4a = tmp_path / "sample.mp4"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=0.6",
+            "-c:a",
+            "aac",
+            str(src_m4a),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    wav_out = _normalize_to_wav(src_m4a)
+    assert wav_out.exists()
+    with wave.open(str(wav_out), "rb") as wf:
+        assert wf.getnchannels() == 1
+        assert wf.getframerate() == 16000
+    arr = _load_wav_as_float32(wav_out)
+    assert arr.dtype == np.float32
+    assert arr.ndim == 1
+    assert len(arr) > 0
+    wav_out.unlink(missing_ok=True)
+
+    # Verify _transcribe_sync passes a float32 numpy.ndarray (never a str path) to bypass PyAV av.open()
+    captured: list[object] = []
+
+    class _DummyModel:
+        def transcribe(self, audio, language="vi", vad_filter=True, beam_size=1):
+            captured.append(audio)
+            return [SimpleNamespace(text="Xin chào")], SimpleNamespace(duration=0.6, language=language)
+
+    prov = FasterWhisperSTTProvider()
+    prov._model = _DummyModel()
+    res = prov._transcribe_sync(src_m4a, "vi")
+    assert res.text == "Xin chào"
+    assert len(captured) == 1
+    assert isinstance(captured[0], np.ndarray)
+    assert captured[0].dtype == np.float32

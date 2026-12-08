@@ -319,6 +319,7 @@ async def generate_full_narration(
             ffmpeg_path=ffmpeg_path,
             on_progress=_on_chunk_progress,
             on_download_progress=_on_download_progress,
+            cancel_event=job.cancel_event,
         )
 
         jobs.emit(

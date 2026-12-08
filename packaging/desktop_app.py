@@ -96,6 +96,15 @@ def _verify_tts_bundle_assets() -> bool:
     except ImportError:
         pass
 
+    try:
+        import faster_whisper  # type: ignore[import-not-found]
+
+        vad_onnx = Path(faster_whisper.__file__).resolve().parent / "assets" / "silero_vad_v6.onnx"
+        if not vad_onnx.is_file():
+            return False
+    except ImportError:
+        pass
+
     return True
 
 

@@ -7,7 +7,7 @@ from typing import AsyncIterator
 import httpx
 
 from backend.core.errors import AppError
-from backend.providers.llm.base import LENGTH_TARGETS, LLMChunk, build_vietnamese_story_prompt
+from backend.providers.llm.base import LLMChunk, build_vietnamese_story_prompt, stream_with_length_enforcement
 
 logger = logging.getLogger("looptalr.llm.ollama")
 
@@ -86,6 +86,66 @@ class OllamaLLMProvider:
                             model=target_model,
                         )
 
+    async def _stream_chat_once(
+        self,
+        target_model: str,
+        messages: list[dict[str, str]],
+        max_tokens: int,
+    ) -> AsyncIterator[LLMChunk]:
+        payload = {
+            "model": target_model,
+            "stream": True,
+            "options": {"num_ctx": 8192, "num_predict": max_tokens},
+            "messages": messages,
+        }
+
+        timeout = httpx.Timeout(connect=5.0, read=120.0, write=10.0, pool=5.0)
+        prompt_tokens = 0
+        completion_tokens = 0
+
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    if not line.strip():
+                        continue
+                    try:
+                        data = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+
+                    if data.get("error"):
+                        raise AppError(
+                            error_code="OLLAMA_GENERATION_FAILED",
+                            status_code=502,
+                            message_en=f"Ollama error: {data['error']}",
+                            message_vi=f"Lỗi từ Ollama: {data['error']}",
+                            suggestion_en="Verify the Ollama model is intact or try again.",
+                            suggestion_vi="Kiểm tra lại mô hình Ollama hoặc thử lại.",
+                        )
+
+                    content = (data.get("message") or {}).get("content", "")
+                    if content:
+                        yield LLMChunk(text=content, model=target_model)
+
+                    if data.get("done"):
+                        prompt_tokens = int(data.get("prompt_eval_count") or prompt_tokens)
+                        completion_tokens = int(data.get("eval_count") or completion_tokens)
+                        yield LLMChunk(
+                            done=True,
+                            prompt_tokens=prompt_tokens,
+                            completion_tokens=completion_tokens,
+                            model=target_model,
+                        )
+                        return
+
+        yield LLMChunk(
+            done=True,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            model=target_model,
+        )
+
     async def generate_story_stream(
         self,
         prompt: str,
@@ -95,78 +155,21 @@ class OllamaLLMProvider:
         max_words: int = 5000,
     ) -> AsyncIterator[LLMChunk]:
         target_model = model or self.default_model
-        target_words = min(max_words, LENGTH_TARGETS.get(length, LENGTH_TARGETS["medium"]))
 
         installed = await self._list_local_models()
         if not self._has_model(installed, target_model):
             async for status_chunk in self._pull_model_stream(target_model):
                 yield status_chunk
 
-        system_prompt = _build_system_prompt(target_words, max_words)
-        payload = {
-            "model": target_model,
-            "stream": True,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": prompt},
-            ],
-        }
-
-        timeout = httpx.Timeout(connect=5.0, read=120.0, write=10.0, pool=5.0)
-        word_count = 0
-        prompt_tokens = 0
-        completion_tokens = 0
-
         try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                async with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as resp:
-                    resp.raise_for_status()
-                    async for line in resp.aiter_lines():
-                        if not line.strip():
-                            continue
-                        try:
-                            data = json.loads(line)
-                        except json.JSONDecodeError:
-                            continue
-
-                        if data.get("error"):
-                            raise AppError(
-                                error_code="OLLAMA_GENERATION_FAILED",
-                                status_code=502,
-                                message_en=f"Ollama error: {data['error']}",
-                                message_vi=f"Lỗi từ Ollama: {data['error']}",
-                                suggestion_en="Verify the Ollama model is intact or try again.",
-                                suggestion_vi="Kiểm tra lại mô hình Ollama hoặc thử lại.",
-                            )
-
-                        content = (data.get("message") or {}).get("content", "")
-                        if content:
-                            chunk_words = content.split()
-                            if word_count + len(chunk_words) >= max_words:
-                                remaining = max(0, max_words - word_count)
-                                if remaining > 0:
-                                    trimmed = " ".join(chunk_words[:remaining])
-                                    yield LLMChunk(text=trimmed, model=target_model)
-                                yield LLMChunk(
-                                    done=True,
-                                    prompt_tokens=int(data.get("prompt_eval_count") or prompt_tokens),
-                                    completion_tokens=int(data.get("eval_count") or completion_tokens),
-                                    model=target_model,
-                                )
-                                return
-                            word_count += len(chunk_words)
-                            yield LLMChunk(text=content, model=target_model)
-
-                        if data.get("done"):
-                            prompt_tokens = int(data.get("prompt_eval_count") or 0)
-                            completion_tokens = int(data.get("eval_count") or 0)
-                            yield LLMChunk(
-                                done=True,
-                                prompt_tokens=prompt_tokens,
-                                completion_tokens=completion_tokens,
-                                model=target_model,
-                            )
-                            return
+            async for chunk in stream_with_length_enforcement(
+                prompt,
+                length=length,
+                model_name=target_model,
+                max_words=max_words,
+                stream_once_fn=lambda msgs, max_toks: self._stream_chat_once(target_model, msgs, max_toks),
+            ):
+                yield chunk
         except AppError:
             raise
         except httpx.HTTPError as exc:

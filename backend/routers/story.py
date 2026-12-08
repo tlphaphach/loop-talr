@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -116,6 +117,9 @@ async def generate_story(
                     model=payload.model,
                     max_words=cfg.max_story_words,
                 ):
+                    if await request.is_disconnected():
+                        logger.info("Story generation cancelled by client disconnect (trace_id=%s)", req_trace_id)
+                        return
                     if chunk.model:
                         used_model = chunk.model
 
@@ -207,6 +211,9 @@ async def generate_story(
                         "trace_id": req_trace_id,
                     }
                 )
+        except asyncio.CancelledError:
+            logger.info("Story generation stream cancelled (trace_id=%s)", req_trace_id)
+            return
         except AppError as exc:
             logger.warning("Story generation AppError %s: %s", exc.error_code, exc.message_en)
             err_payload = build_error_payload(

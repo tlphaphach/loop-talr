@@ -47,12 +47,12 @@ Opening or creating a project brings you into the focused **5-Stage Wizard**, de
    - **Step 1 — Story (Live!)**:
      - Switch between **Generate with AI (Offline)** (zero-setup built-in `llama-server` + `Qwen2.5-3B-Instruct-Q4_K_M` downloaded on-demand on first AI run on Windows & macOS, or local Ollama if already running) and **Paste Pre-written Story**.
      - Use **Voice Input · Offline** (`faster-whisper`) to dictate your story idea in Vietnamese directly from your microphone.
-     - Choose target length (**Short ~1,000w**, **Medium ~2,500w**, **Long ~4,500w**) and watch the story stream live into the high-contrast **Story Editor**.
+     - Choose target length (**Short ~1,000w**, **Medium ~2,500w**, **Long ~4,500w**) and watch the story stream live into the high-contrast **Story Editor** with automatic length-enforcing continuation passes.
      - Track the live **5,000-word cap** with color-coded progress and automatic saving on every edit, then click **`Next: Narrator`**.
    - **Step 2 — Narrator (Live!)**:
      - **Auto-Remembered Settings**: Your preferred TTS engine, voice, reading speed, and options are saved globally and pre-filled automatically on every new or resumed project.
      - **VieNeu-TTS Default & On-Demand Download/Replace**: **VieNeu-TTS** (`48 kHz` ONNX/CPU, 25 Vietnamese voices, default `Hải Đăng`) is selected by default alongside **Piper TTS** (`Ready · Offline` / `Downloads on First Use`), with **Valtec-TTS** and **Vbee TTS** (`Coming Soon`), all managed by a Single-Model RAM Manager. Model weights download automatically on first use with live progress and can be replaced or re-downloaded anytime inside the app with zero terminal commands.
-     - **Hear Sample & Chunked Synthesis**: Preview a 15-word Vietnamese sample before clicking **`Confirm & Generate Narration`**, which synthesizes long-form stories (30–45 min safe) sentence-by-sentence to disk with live SSE progress and Under-the-Hood diagnostics.
+     - **Hear Sample, Chunked Synthesis & Cancel**: Preview a 15-word Vietnamese sample before clicking **`Confirm & Generate Narration`**, which synthesizes long-form stories (30–45 min safe) sentence-by-sentence to disk with live SSE progress, a **Cancel** button during active generation, and Under-the-Hood diagnostics.
 
 ![LoopTalr Step 2 Narrator](screenshots/narrator.png)
 
@@ -64,7 +64,8 @@ Opening or creating a project brings you into the focused **5-Stage Wizard**, de
 ![LoopTalr Step 3 Background](screenshots/background.png)
 
    - **Step 4 — Render (Live!)**:
-     - Track real-time **3-layer progress** via Server-Sent Events (SSE): overall percentage & elapsed timer, a 4-stage human-friendly checklist (*Validate inputs → Pre-frame safe aspect ratio → Loop & merge with FFmpeg → Verify final MP4*), and a collapsible **Under the Hood (Technical Log)** drawer with `trace_id`, FFmpeg speed/fps, RAM usage, and **Copy Diagnostic ID**.
+     - Track real-time **3-layer progress** via Server-Sent Events (SSE): overall percentage & elapsed timer, a 4-stage human-friendly checklist (*Validate inputs → Pre-frame safe aspect ratio → Loop & merge with FFmpeg → Verify final MP4*), a **Cancel Render** button while rendering is in progress, and a collapsible **Under the Hood (Technical Log)** drawer with `trace_id`, FFmpeg speed/fps, RAM usage, and **Copy Diagnostic ID**.
+     - Seamless zero-B-frame closed-GOP background looping ensures smooth playback across loop boundaries for both the default mascot clip and custom audio-bearing background videos.
      - Preview your finished MP4 directly inside the bounded player when rendering completes.
 
 ![LoopTalr Step 4 Render](screenshots/render.png)

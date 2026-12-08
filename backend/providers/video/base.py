@@ -46,4 +46,5 @@ class VideoComposer(Protocol):
         preset: ExportPreset,
         audio_duration_sec: float,
         on_progress: ProgressCallback | None = None,
+        cancel_event: Any = None,
     ) -> RenderResult: ...

@@ -56,3 +56,24 @@ async def stream_job_events(job_id: str, request: Request) -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.post("/{job_id}/cancel", response_model=JobResponse)
+async def cancel_job(job_id: str, request: Request) -> JobResponse:
+    jobs = request.app.state.jobs
+    job = jobs.cancel_job(job_id)
+    if not job:
+        raise _job_not_found(job_id)
+    return JobResponse(
+        job_id=job.job_id,
+        project_id=job.project_id,
+        job_type=job.job_type,
+        trace_id=job.trace_id,
+        status=job.status,
+        stage=job.stage,
+        progress=job.progress,
+        message_en=job.message_en,
+        message_vi=job.message_vi,
+        result=job.result,
+        error=job.error,
+    )
