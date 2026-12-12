@@ -21,6 +21,10 @@ export default {
         periwinkle: "#6373D9",
         "periwinkle-bg": "#EEF0FF",
         "periwinkle-text": "#33419E",
+        sage: "#10B981",
+        "sage-bg": "#ECFDF5",
+        "sage-text": "#065F46",
+        "sage-border": "#A7F3D0",
         "logo-dark": "#101028",
       },
       fontFamily: {

@@ -48,7 +48,11 @@
     "cancel": "Cancel",
     "delete": "Delete",
     "confirmDelete": "Delete this project?",
-    "confirmDeleteDesc": "This removes the project and its generated files."
+    "confirmDeleteDesc": "This removes the project and its generated files.",
+    "searchPlaceholder": "Search stories...",
+    "filterAll": "All",
+    "noMatches": "No matching stories found",
+    "clearFilters": "Clear filters"
   },
   "steps": {
     "story": "Story",
@@ -95,6 +99,8 @@
     "targetWordsUnit": "words",
     "generateBtn": "Generate Story",
     "stopBtn": "Stop Generating",
+    "cancelBtn": "Cancel Generation",
+    "cancelledNotice": "Story generation was cancelled. Partial text has been kept.",
     "generating": "Generating...",
     "ollamaHint": "Built-in local AI downloads automatically on first run (or uses local Ollama if running).",
     "pasteHint": "Paste Mode is active — edit or paste your full story directly in the Story Editor on the right.",
@@ -153,8 +159,8 @@
     "sourceTitle": "Background Source",
     "defaultTitle": "Use Default Mascot Video",
     "defaultDesc": "Cozy starry bedroom · 10s seamless loop",
-    "uploadTitle": "Upload Custom Video (.mp4, .mov, .mkv, .webm)",
-    "uploadDesc": "Drag & drop or click to browse",
+    "uploadTitle": "Upload Custom Video",
+    "uploadDesc": "Drag & drop or click to browse · MP4, MOV, MKV, WEBM",
     "uploading": "Validating & uploading video...",
     "resetToDefault": "Reset to Default Mascot",
     "customBadge": "Custom Video",

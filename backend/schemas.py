@@ -17,6 +17,7 @@ class ProjectUpdate(BaseModel):
     story_source: Literal["ai", "paste"] | None = None
     prompt_text: str | None = None
     story_text: str | None = None
+    target_words: int | None = Field(default=None, ge=300, le=100000)
     llm_model: str | None = None
     prompt_tokens: int | None = Field(default=None, ge=0)
     completion_tokens: int | None = Field(default=None, ge=0)
@@ -40,6 +41,7 @@ class ProjectResponse(BaseModel):
     prompt_text: str
     story_text: str
     word_count: int
+    target_words: int = 2500
     llm_model: str | None
     prompt_tokens: int
     completion_tokens: int

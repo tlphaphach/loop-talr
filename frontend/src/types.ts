@@ -14,6 +14,7 @@ export interface Project {
   prompt_text: string;
   story_text: string;
   word_count: number;
+  target_words: number;
   llm_model: string | null;
   prompt_tokens: number;
   completion_tokens: number;
@@ -37,6 +38,7 @@ export interface ProjectUpdatePayload {
   story_source?: StorySource;
   prompt_text?: string;
   story_text?: string;
+  target_words?: number;
   tts_engine?: string | null;
   tts_voice?: string | null;
   tts_speed?: number;

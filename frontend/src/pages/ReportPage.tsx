@@ -189,7 +189,7 @@ export function ReportPage({
             <span
               className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold ${
                 ready
-                  ? "bg-card border border-hero-border text-ink"
+                  ? "bg-sage-bg border border-sage-border text-sage-text"
                   : "bg-coral-bg text-coral-text"
               }`}
             >
@@ -253,7 +253,7 @@ export function ReportPage({
           </div>
           <div className="min-w-0 space-y-1">
             <p className="text-sm font-bold text-ink-muted">{t("report.totalWorkflowTime")}</p>
-            <p className="text-2xl sm:text-3xl font-bold text-ink">
+            <p className="text-xl sm:text-2xl font-bold text-ink whitespace-nowrap">
               {formatDurationMs(totalMs)}
             </p>
             <p className="text-xs text-ink-muted">{t("report.processedOffline")}</p>
@@ -269,8 +269,9 @@ export function ReportPage({
             <p className="text-sm font-bold text-ink-muted">{t("report.aiTokensUsed")}</p>
             {report?.ai_used ? (
               <>
-                <p className="text-2xl sm:text-3xl font-bold text-ink">
-                  {report.total_tokens.toLocaleString()} {t("report.tokensUnit")}
+                <p className="text-xl sm:text-2xl font-bold text-ink whitespace-nowrap">
+                  {report.total_tokens.toLocaleString()}{" "}
+                  <span className="text-sm font-semibold text-ink-muted">{t("report.tokensUnit")}</span>
                 </p>
                 <p className="text-xs text-ink-muted">
                   {t("report.promptLabel")}: {report.prompt_tokens.toLocaleString()} ·{" "}
@@ -279,7 +280,7 @@ export function ReportPage({
               </>
             ) : (
               <>
-                <p className="text-2xl sm:text-3xl font-bold text-ink">
+                <p className="text-xl sm:text-2xl font-bold text-ink">
                   {t("report.naPasted")}
                 </p>
                 <p className="text-xs text-ink-muted">{t("report.pastedSubtitle")}</p>
@@ -290,14 +291,14 @@ export function ReportPage({
 
         {/* Card 3: Final Video */}
         <div className="bg-card border border-warm-border rounded-2xl p-6 shadow-soft flex items-start gap-4">
-          <div className="w-12 h-12 rounded-xl bg-periwinkle-bg flex items-center justify-center shrink-0 text-periwinkle-text">
+          <div className="w-12 h-12 rounded-xl bg-sage-bg border border-sage-border flex items-center justify-center shrink-0 text-sage-text">
             <Film className="w-6 h-6" />
           </div>
           <div className="min-w-0 space-y-1">
             <p className="text-sm font-bold text-ink-muted">{t("report.finalVideo")}</p>
             {ready ? (
               <>
-                <p className="text-2xl sm:text-3xl font-bold text-ink">
+                <p className="text-xl sm:text-2xl font-bold text-ink whitespace-nowrap">
                   {formatMediaDuration(out?.duration_sec ?? project.audio_duration_sec)} ·{" "}
                   {formatBytes(out?.file_size_bytes)}
                 </p>
@@ -321,7 +322,7 @@ export function ReportPage({
         <div className="lg:col-span-5 bg-card border border-warm-border rounded-2xl p-6 shadow-soft space-y-5">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-lg font-bold text-ink">{t("report.breakdownTitle")}</h3>
-            <span className="px-3 py-1 rounded-full bg-hero border border-hero-border text-xs font-bold text-ink">
+            <span className="px-3 py-1 rounded-full bg-hero border border-hero-border text-xs font-bold text-ink whitespace-nowrap shrink-0">
               {formatDurationMs(totalMs)} {t("report.totalSuffix")}
             </span>
           </div>

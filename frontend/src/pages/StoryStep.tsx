@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Sparkles,
   Square,
+  XCircle,
 } from "lucide-react";
 import {
   ApiError,
@@ -68,10 +69,14 @@ export function StoryStep({
   const [storySource, setStorySource] = useState<StorySource>(project.story_source);
   const [promptText, setPromptText] = useState(project.prompt_text);
   const [storyText, setStoryText] = useState(project.story_text);
-  const [length, setLength] = useState<StoryLength>("medium");
-  const [targetWords, setTargetWords] = useState<number>(2500);
+  const initialTarget = project.target_words || 2500;
+  const [length, setLength] = useState<StoryLength>(
+    initialTarget === 1000 ? "short" : initialTarget === 4500 ? "long" : "medium",
+  );
+  const [targetWords, setTargetWords] = useState<number>(initialTarget);
 
   const [isGenerating, setIsGenerating] = useState(false);
+  const [wasCancelled, setWasCancelled] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusProgress, setStatusProgress] = useState<number | null>(null);
   const [outlineBeats, setOutlineBeats] = useState<StoryOutlineBeat[]>([]);
@@ -90,14 +95,23 @@ export function StoryStep({
   const audioChunksRef = useRef<Blob[]>([]);
   const promptTimerRef = useRef<number | null>(null);
   const storyTimerRef = useRef<number | null>(null);
+  const targetWordsTimerRef = useRef<number | null>(null);
   const promptTextRef = useRef(promptText);
   promptTextRef.current = promptText;
+  const storyTextRef = useRef(storyText);
+  storyTextRef.current = storyText;
+  const preGenStoryRef = useRef(storyText);
+  const userCancelledRef = useRef(false);
 
   // Sync local state and persisted harness outline/checkpoints when switching projects
   useEffect(() => {
     setStorySource(project.story_source);
     setPromptText(project.prompt_text);
     setStoryText(project.story_text);
+    const syncedTarget = project.target_words || 2500;
+    setTargetWords(syncedTarget);
+    setLength(syncedTarget === 1000 ? "short" : syncedTarget === 4500 ? "long" : "medium");
+    setWasCancelled(false);
     setOutlineBeats([]);
     setNarrativeBridge("");
     setCheckpointIndices([]);
@@ -124,6 +138,7 @@ export function StoryStep({
     return () => {
       if (promptTimerRef.current) window.clearTimeout(promptTimerRef.current);
       if (storyTimerRef.current) window.clearTimeout(storyTimerRef.current);
+      if (targetWordsTimerRef.current) window.clearTimeout(targetWordsTimerRef.current);
       abortRef.current?.abort();
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
         mediaRecorderRef.current.stop();
@@ -175,6 +190,32 @@ export function StoryStep({
       }, 800);
     },
     [onUpdateProject, project.story_text, project.status],
+  );
+
+  const clampTargetWords = (val: number) => Math.max(300, Math.min(100000, Math.round(val || 2500)));
+
+  const scheduleTargetWordsSave = useCallback(
+    (nextTarget: number) => {
+      if (targetWordsTimerRef.current) window.clearTimeout(targetWordsTimerRef.current);
+      const clamped = clampTargetWords(nextTarget);
+      targetWordsTimerRef.current = window.setTimeout(() => {
+        if (clamped !== project.target_words) {
+          void onUpdateProject({ target_words: clamped });
+        }
+      }, 500);
+    },
+    [onUpdateProject, project.target_words],
+  );
+
+  const flushTargetWordsSave = useCallback(
+    async (val: number) => {
+      if (targetWordsTimerRef.current) window.clearTimeout(targetWordsTimerRef.current);
+      const clamped = clampTargetWords(val);
+      if (clamped !== project.target_words) {
+        await onUpdateProject({ target_words: clamped });
+      }
+    },
+    [onUpdateProject, project.target_words],
   );
 
   const handleSwitchSource = async (nextSource: StorySource) => {
@@ -273,12 +314,29 @@ export function StoryStep({
     }
   };
 
+  const handleCancelGenerate = async () => {
+    if (!isGenerating) return;
+    userCancelledRef.current = true;
+    abortRef.current?.abort();
+    const partial = storyTextRef.current;
+    if (partial.trim()) {
+      await onUpdateProject({
+        story_text: partial,
+        status: project.status === "draft" ? "in_progress" : project.status,
+      });
+    } else if (preGenStoryRef.current) {
+      setStoryText(preGenStoryRef.current);
+    }
+    setIsGenerating(false);
+    setWasCancelled(true);
+    setStatusMessage(null);
+    setStatusProgress(null);
+    setActiveBeat(null);
+  };
+
   const handleGenerate = async (resumeFromScene?: number) => {
     if (isGenerating) {
-      abortRef.current?.abort();
-      setIsGenerating(false);
-      setStatusMessage(null);
-      setStatusProgress(null);
+      await handleCancelGenerate();
       return;
     }
 
@@ -287,8 +345,13 @@ export function StoryStep({
 
     if (promptTimerRef.current) window.clearTimeout(promptTimerRef.current);
     if (storyTimerRef.current) window.clearTimeout(storyTimerRef.current);
+    if (targetWordsTimerRef.current) window.clearTimeout(targetWordsTimerRef.current);
 
     onError(null);
+    setWasCancelled(false);
+    userCancelledRef.current = false;
+    preGenStoryRef.current = storyText;
+    await flushTargetWordsSave(targetWords);
     setIsGenerating(true);
     setStatusMessage(t("story.generating"));
     setStatusProgress(5);
@@ -368,10 +431,12 @@ export function StoryStep({
     if (isGenerating) return;
     if (promptTimerRef.current) window.clearTimeout(promptTimerRef.current);
     if (storyTimerRef.current) window.clearTimeout(storyTimerRef.current);
+    if (targetWordsTimerRef.current) window.clearTimeout(targetWordsTimerRef.current);
 
     const pending: ProjectUpdatePayload = {};
     if (promptText !== project.prompt_text) pending.prompt_text = promptText;
     if (storyText !== project.story_text) pending.story_text = storyText;
+    if (clampedTargetWords !== project.target_words) pending.target_words = clampedTargetWords;
     if (Object.keys(pending).length > 0) {
       await onUpdateProject(pending);
     }
@@ -421,29 +486,20 @@ export function StoryStep({
         </div>
       </div>
 
-      {/* 12-Column Responsive Workspace */}
-      <div className="grid grid-cols-12 gap-6 items-start">
-        {/* Left Column (5 cols): Prompt & Voice Card */}
-        <section
-          className={`col-span-12 lg:col-span-5 bg-card border border-warm-border rounded-2xl p-6 shadow-soft flex flex-col gap-5 transition-opacity ${
-            storySource === "paste" ? "opacity-55 pointer-events-none select-none" : ""
-          }`}
-        >
+      {/* 12-Column Responsive Workspace (Paste mode expands editor to full width) */}
+      <div className={storySource === "paste" ? "max-w-4xl mx-auto" : "grid grid-cols-12 gap-6 items-start"}>
+        {/* Left Column (5 cols): Prompt & Voice Card (hidden in Paste mode) */}
+        {storySource === "ai" && (
+        <section className="col-span-12 lg:col-span-5 bg-card border border-warm-border rounded-2xl p-6 shadow-soft flex flex-col gap-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xl font-bold text-ink">{t("story.promptTitle")}</h2>
-            <span className="px-3 py-1 rounded-full bg-hero border border-hero-border text-ink-secondary text-xs font-bold">
+            <span className="px-3 py-1 rounded-full bg-periwinkle-bg text-periwinkle-text text-xs font-bold">
               {t("story.localLlmBadge")}
             </span>
           </div>
 
-          {storySource === "paste" && (
-            <div className="rounded-xl bg-hero border border-hero-border px-4 py-3 text-sm text-ink-secondary font-medium">
-              {t("story.pasteHint")}
-            </div>
-          )}
-
           <div className="flex flex-col gap-2">
-            <label htmlFor="story-prompt" className="text-base font-bold text-ink">
+            <label htmlFor="story-prompt" className="text-sm sm:text-base font-bold text-ink">
               {t("story.promptLabel")}
             </label>
             <textarea
@@ -456,20 +512,20 @@ export function StoryStep({
             />
           </div>
 
-          {/* Offline Voice Input (faster-whisper) */}
+          {/* Offline Voice Input (faster-whisper) — soft secondary periwinkle */}
           <button
             type="button"
             disabled={isTranscribing || isGenerating}
             onClick={handleToggleRecording}
-            className={`w-full min-h-[48px] px-5 py-3 rounded-xl font-bold text-base inline-flex items-center justify-center gap-2.5 transition-all shadow-soft ${
+            className={`w-full min-h-[46px] px-5 py-2.5 rounded-xl font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 transition-all ${
               isRecording
-                ? "bg-coral text-white hover:opacity-95"
-                : "bg-periwinkle text-white hover:opacity-95"
+                ? "bg-coral text-white hover:opacity-95 shadow-soft"
+                : "bg-periwinkle-bg text-periwinkle-text border border-periwinkle/30 hover:bg-periwinkle/15"
             } disabled:opacity-50 disabled:cursor-not-allowed`}
           >
             {isTranscribing ? (
               <>
-                <Loader2 className="w-5 h-5 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" />
                 <span>{t("story.transcribing")}</span>
               </>
             ) : isRecording ? (
@@ -482,7 +538,7 @@ export function StoryStep({
               </>
             ) : (
               <>
-                <Mic className="w-5 h-5" />
+                <Mic className="w-4 h-4" />
                 <span>{t("story.voiceInput")}</span>
               </>
             )}
@@ -490,7 +546,7 @@ export function StoryStep({
 
           {/* Target Story Length Chips */}
           <div className="flex flex-col gap-2">
-            <span className="text-base font-bold text-ink">{t("story.targetLength")}</span>
+            <span className="text-sm sm:text-base font-bold text-ink">{t("story.targetLength")}</span>
             <div className="grid grid-cols-3 gap-2">
               {(["short", "medium", "long"] as const).map((opt) => {
                 const active = length === opt;
@@ -505,10 +561,12 @@ export function StoryStep({
                     key={opt}
                     type="button"
                     onClick={() => {
+                      const nextWords = PRESET_WORDS[opt];
                       setLength(opt);
-                      setTargetWords(PRESET_WORDS[opt]);
+                      setTargetWords(nextWords);
+                      void flushTargetWordsSave(nextWords);
                     }}
-                    className={`min-h-[48px] px-2.5 py-2 rounded-xl text-sm font-bold border transition-all text-center ${
+                    className={`min-h-[44px] px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all text-center ${
                       active && targetWords === PRESET_WORDS[opt]
                         ? "bg-sunny border-sunny-hover text-ink shadow-sm"
                         : "bg-canvas border-warm-border text-ink-muted hover:text-ink hover:bg-hero"
@@ -520,7 +578,7 @@ export function StoryStep({
               })}
             </div>
             <div className="flex flex-col gap-1.5 pt-1">
-              <label htmlFor="target-words-input" className="text-sm font-semibold text-ink-secondary">
+              <label htmlFor="target-words-input" className="text-xs sm:text-sm font-semibold text-ink-secondary">
                 {t("story.customWordsLabel")}
               </label>
               <div className="flex items-center gap-2">
@@ -533,9 +591,13 @@ export function StoryStep({
                   value={targetWords}
                   onChange={(e) => {
                     const parsed = Number(e.target.value);
-                    setTargetWords(Number.isFinite(parsed) ? parsed : 2500);
+                    const nextVal = Number.isFinite(parsed) ? parsed : 2500;
+                    setTargetWords(nextVal);
+                    setLength(nextVal === 1000 ? "short" : nextVal === 4500 ? "long" : "medium");
+                    scheduleTargetWordsSave(nextVal);
                   }}
-                  className="w-36 min-h-[48px] rounded-xl bg-canvas border border-warm-border px-3.5 py-2 text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-periwinkle"
+                  onBlur={() => void flushTargetWordsSave(targetWords)}
+                  className="w-32 min-h-[44px] rounded-xl bg-canvas border border-warm-border px-3.5 py-2 text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-periwinkle"
                 />
                 <span className="text-sm font-semibold text-ink-muted">{t("story.targetWordsUnit")}</span>
               </div>
@@ -543,44 +605,67 @@ export function StoryStep({
             </div>
           </div>
 
-          {/* Primary Generate / Stop Button */}
-          <div className="space-y-2 pt-1">
-            <button
-              type="button"
-              disabled={!isGenerating && !promptText.trim()}
-              onClick={() => void handleGenerate()}
-              className={`w-full min-h-[52px] px-6 py-3.5 rounded-xl font-bold text-lg inline-flex items-center justify-center gap-2.5 transition-all shadow-soft ${
-                isGenerating
-                  ? "bg-coral-bg border border-coral text-coral-text hover:opacity-90"
-                  : "bg-sunny hover:bg-sunny-hover text-ink"
-              } disabled:opacity-45 disabled:cursor-not-allowed`}
-            >
-              {isGenerating ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>{statusMessage || t("story.stopBtn")}</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-5 h-5" />
-                  <span>{t("story.generateBtn")}</span>
-                </>
-              )}
-            </button>
-            {isGenerating && statusProgress !== null && (
-              <div className="w-full h-2 rounded-full bg-hero overflow-hidden">
-                <div
-                  className="h-full bg-periwinkle transition-all duration-300"
-                  style={{ width: `${Math.max(2, Math.min(100, statusProgress))}%` }}
-                />
+          {/* Primary Generate / Live Progress + Cancel */}
+          <div className="space-y-2.5 pt-1">
+            {isGenerating ? (
+              <div className="rounded-xl bg-hero border border-hero-border p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Loader2 className="w-4 h-4 animate-spin text-periwinkle-text shrink-0" />
+                    <span className="text-sm font-bold text-ink truncate">
+                      {statusMessage || t("story.generating")}
+                    </span>
+                  </div>
+                  {statusProgress !== null && (
+                    <span className="text-xs font-bold text-ink-muted shrink-0">
+                      {Math.round(statusProgress)}%
+                    </span>
+                  )}
+                </div>
+                {statusProgress !== null && (
+                  <div className="w-full h-2 rounded-full bg-card border border-warm-border overflow-hidden">
+                    <div
+                      className="h-full bg-periwinkle transition-all duration-300"
+                      style={{ width: `${Math.max(4, Math.min(100, statusProgress))}%` }}
+                    />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleCancelGenerate()}
+                  className="w-full min-h-[44px] px-4 rounded-xl bg-coral-bg border border-coral text-coral-text font-bold text-sm inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
+                >
+                  <XCircle className="w-4 h-4" />
+                  <span>{t("story.cancelBtn")}</span>
+                </button>
               </div>
+            ) : (
+              <button
+                type="button"
+                disabled={!promptText.trim()}
+                onClick={() => void handleGenerate()}
+                className="w-full min-h-[50px] px-6 py-3 rounded-xl font-bold text-base sm:text-lg inline-flex items-center justify-center gap-2.5 transition-all shadow-soft bg-sunny hover:bg-sunny-hover text-ink disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <Sparkles className="w-5 h-5" />
+                <span>{t("story.generateBtn")}</span>
+              </button>
             )}
             <p className="text-xs text-ink-muted text-center">{t("story.ollamaHint")}</p>
           </div>
         </section>
+        )}
 
-        {/* Right Column (7 cols): Story Editor Card */}
-        <section className="col-span-12 lg:col-span-7 bg-card border border-warm-border rounded-2xl p-6 shadow-soft flex flex-col gap-4">
+        {/* Right Column (7 cols, or full width in Paste mode): Story Editor Card */}
+        <section
+          className={`${
+            storySource === "paste" ? "w-full" : "col-span-12 lg:col-span-7"
+          } bg-card border border-warm-border rounded-2xl p-6 shadow-soft flex flex-col gap-4`}
+        >
+          {wasCancelled && (
+            <div className="rounded-xl bg-hero border border-sunny-hover px-4 py-2.5 text-sm font-semibold text-ink flex items-center justify-between gap-2">
+              <span>{t("story.cancelledNotice")}</span>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <BookOpen className="w-5 h-5 text-periwinkle" />

@@ -60,8 +60,8 @@ export function ProjectWizard({
 
   return (
     <div className="space-y-6">
-      {/* Editable Project Title Bar */}
-      <div className="bg-card border border-warm-border rounded-2xl px-6 py-4 shadow-soft flex flex-wrap items-center justify-between gap-4">
+      {/* Unified Project Title + Word Count + Zero-Scroll 5-Stage Stepper */}
+      <div className="bg-card border border-warm-border rounded-2xl px-5 py-3.5 shadow-soft flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         {editingTitle ? (
           <div className="flex items-center gap-2 flex-1 min-w-[240px]">
             <input
@@ -76,20 +76,20 @@ export function ProjectWizard({
                 }
               }}
               autoFocus
-              className="flex-1 min-h-[48px] px-4 rounded-xl bg-hero border border-hero-border text-xl font-bold text-ink"
+              className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-hero border border-hero-border text-lg font-bold text-ink"
             />
             <button
               type="button"
               onClick={commitTitle}
-              className="min-h-[48px] px-4 rounded-xl bg-sunny hover:bg-sunny-hover text-ink font-bold inline-flex items-center gap-1.5"
+              className="min-h-[44px] px-4 rounded-xl bg-sunny hover:bg-sunny-hover text-ink text-sm font-bold inline-flex items-center gap-1.5"
             >
               <Check className="w-4 h-4" />
               <span>{t("dashboard.saveName")}</span>
             </button>
           </div>
         ) : (
-          <div className="flex items-center gap-3 min-w-0">
-            <h1 className="text-2xl font-bold text-ink truncate">{project.title}</h1>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h1 className="text-xl font-bold text-ink truncate">{project.title}</h1>
             <button
               type="button"
               onClick={() => {
@@ -97,20 +97,18 @@ export function ProjectWizard({
                 setEditingTitle(true);
               }}
               aria-label={t("dashboard.rename")}
-              className="min-h-[40px] min-w-[40px] rounded-xl text-ink-muted hover:text-ink hover:bg-hero inline-flex items-center justify-center transition-colors"
+              className="min-h-[36px] min-w-[36px] rounded-xl text-ink-muted hover:text-ink hover:bg-hero inline-flex items-center justify-center transition-colors shrink-0"
             >
               <Edit3 className="w-4 h-4" />
             </button>
+            <span className="px-3 py-1 rounded-full bg-periwinkle-bg text-periwinkle-text text-xs font-bold whitespace-nowrap shrink-0">
+              {project.word_count.toLocaleString()} {t("dashboard.wordsUnit")}
+            </span>
           </div>
         )}
 
-        <div className="text-sm text-ink-muted font-bold">
-          {project.word_count.toLocaleString()} / 5,000 {t("dashboard.wordsUnit")}
-        </div>
+        <Stepper currentStep={step} onSelectStep={goToStep} />
       </div>
-
-      {/* 5-Stage Stepper */}
-      <Stepper currentStep={step} onSelectStep={goToStep} />
 
       {/* Focused Stage Content */}
       {step === 1 ? (

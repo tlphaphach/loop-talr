@@ -2,18 +2,19 @@
 
 **Turn any story idea into a Vietnamese narrated YouTube or TikTok video — 100% offline, 100% free.**
 
-LoopTalr is a zero-cost, offline-first local web & desktop application built for Vietnamese storytellers and content creators. It turns a rough story idea (typed or spoken), or a pasted script up to 5,000 words, into a ready-to-upload MP4 video with Vietnamese narration and a looping background video.
+LoopTalr is a zero-cost, offline-first local web & desktop application built for Vietnamese storytellers and content creators. It turns a rough story idea (typed or spoken), or a pasted script of any length, into a ready-to-upload MP4 video with Vietnamese narration and a looping background video.
 
 ---
 
 ## Key Features
 
-- **5-Stage Focused Wizard**: `1. Story → 2. Narrator → 3. Background → 4. Render → 5. Report`
-- **Offline AI & Voice Input (Step 1)**: Generate Vietnamese stories locally via **Ollama** (`qwen2.5:3b`, downloaded on-demand on first AI run), dictate ideas offline with **`faster-whisper`**, or paste a pre-written story (5,000-word cap).
-- **Swappable Vietnamese TTS (Step 2)**: **Piper TTS** ready out of the box, plus optional **VieNeu-TTS** and **Valtec-TTS** adapters with a Single-Model RAM Manager, chunked disk-backed synthesis for 30–45 minute narrations, 15-word sample preview, and auto-remembered voice settings.
-- **Safe-Framed Background & Fast Render (Steps 3–4)**: Built-in talking-mascot loop (`assets/default-bg.mp4`) or custom upload (`.mp4`, `.mov`, `.mkv`, `.webm`), **Keep Original** (stream-copy), **YouTube (16:9)**, and **TikTok (9:16)** safe-containment presets with real-time 3-layer SSE progress.
+- **5-Stage Focused Wizard**: Unified zero-scroll header (`1. Story → 2. Narrator → 3. Background → 4. Render → 5. Report`) with inline title editing and live word count.
+- **Projects Dashboard**: Search stories by title, filter by status (**All**, **In Progress**, **Completed**, **Draft**), click any card to resume, rename inline, or delete with confirmation.
+- **Offline AI & Voice Input (Step 1)**: Generate Vietnamese stories locally via built-in **`llama-server` + `Gemma 4 E4B`** (`Q4_K_M`, downloaded on-demand on first AI run) or local **Ollama**, dictate ideas offline with **`faster-whisper`**, set a persisted custom target word count (`300–100,000` words) with **Story Harness** outline & per-scene checkpoints, cancel AI generation mid-process while keeping partial text, or switch to full-width **Paste Pre-written Story** mode.
+- **Swappable Vietnamese TTS (Step 2)**: **VieNeu-TTS** (`48 kHz`, 25 Vietnamese voices, default `Hải Đăng`) and **Piper TTS** with on-demand model download/replace, a Single-Model RAM Manager, chunked disk-backed synthesis for 30–45 minute narrations, 15-word sample preview, custom warm audio player, mid-process cancellation, and auto-remembered voice settings.
+- **Safe-Framed Background & Fast Render (Steps 3–4)**: Built-in talking-mascot loop (`assets/default-bg.mp4`) or custom upload (`.mp4`, `.mov`, `.mkv`, `.webm`), **Keep Original** (stream-copy), **YouTube (16:9)**, and **TikTok (9:16)** safe-containment presets with real-time 3-layer SSE progress and cancellation.
 - **Report Page (Step 5)**: Per-step time breakdown, total workflow duration, AI token usage, bounded video preview, one-click **Download MP4**, and **Open Output Folder**.
-- **Low-Vision-Friendly & Bilingual (`VI | EN`)**: Warm cream canvas (`#FFFDF5`), high-contrast indigo ink (`#1E1B3A`), `Be Vietnam Pro` typography, `≥48px` buttons, and automatic SQLite session resume.
+- **Warm Storybook Studio UI & Bilingual (`VI | EN`)**: Warm cream canvas (`#FFFDF5`), high-contrast deep cosmic ink (`#101028`), sunny yellow primary CTAs (`#FFD820`), sage-emerald status badges (`#10B981`), periwinkle AI accents (`#6373D9`), `Be Vietnam Pro` typography, `≥44px` targets, and automatic SQLite session resume.
 
 ---
 

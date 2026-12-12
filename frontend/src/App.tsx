@@ -133,7 +133,6 @@ function AppShell() {
     <div className="min-h-screen bg-canvas text-ink flex flex-col">
       <TopNavBar
         mode={activeProject ? "wizard" : "dashboard"}
-        projectTitle={activeProject?.title}
         saving={saving}
         onGoDashboard={handleGoDashboard}
         onNewProject={handleCreateProject}

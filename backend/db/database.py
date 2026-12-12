@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS projects (
     prompt_text TEXT NOT NULL DEFAULT '',
     story_text TEXT NOT NULL DEFAULT '',
     word_count INTEGER NOT NULL DEFAULT 0,
+    target_words INTEGER NOT NULL DEFAULT 2500,
     llm_model TEXT,
     prompt_tokens INTEGER NOT NULL DEFAULT 0,
     completion_tokens INTEGER NOT NULL DEFAULT 0,
@@ -96,6 +97,13 @@ class Database:
         await self._conn.execute("PRAGMA journal_mode=WAL;")
         await self._conn.execute("PRAGMA foreign_keys=ON;")
         await self._conn.executescript(SCHEMA_SQL)
+        # Idempotent migration for existing databases missing target_words
+        cursor = await self._conn.execute("PRAGMA table_info(projects)")
+        cols = {row["name"] for row in await cursor.fetchall()}
+        if "target_words" not in cols:
+            await self._conn.execute(
+                "ALTER TABLE projects ADD COLUMN target_words INTEGER NOT NULL DEFAULT 2500"
+            )
         try:
             await self._conn.execute(
                 "CREATE VIRTUAL TABLE IF NOT EXISTS story_scene_fts "

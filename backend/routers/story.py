@@ -108,15 +108,15 @@ async def generate_story(
 
     health.check_preflight_resources()
 
-    # Persist prompt & source immediately so user input is never lost.
-    await repo.update(
-        project_id,
-        {
-            "prompt_text": payload.prompt,
-            "story_source": "ai",
-            "status": "in_progress" if project["status"] == "draft" else project["status"],
-        },
-    )
+    # Persist prompt, target_words & source immediately so user input is never lost.
+    initial_update: dict[str, Any] = {
+        "prompt_text": payload.prompt,
+        "story_source": "ai",
+        "status": "in_progress" if project["status"] == "draft" else project["status"],
+    }
+    if payload.target_words is not None:
+        initial_update["target_words"] = payload.target_words
+    await repo.update(project_id, initial_update)
 
     req_trace_id = trace_id_var.get("-")
 

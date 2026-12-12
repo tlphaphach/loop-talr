@@ -48,7 +48,11 @@
     "cancel": "Hủy",
     "delete": "Xóa",
     "confirmDelete": "Xóa dự án này?",
-    "confirmDeleteDesc": "Thao tác này sẽ xóa dự án và các tệp đã tạo."
+    "confirmDeleteDesc": "Thao tác này sẽ xóa dự án và các tệp đã tạo.",
+    "searchPlaceholder": "Tìm kiếm truyện...",
+    "filterAll": "Tất cả",
+    "noMatches": "Không tìm thấy truyện phù hợp",
+    "clearFilters": "Xóa bộ lọc"
   },
   "steps": {
     "story": "Truyện",
@@ -95,6 +99,8 @@
     "targetWordsUnit": "từ",
     "generateBtn": "Tạo Truyện",
     "stopBtn": "Dừng Tạo",
+    "cancelBtn": "Hủy tạo",
+    "cancelledNotice": "Đã hủy tạo truyện. Phần nội dung đã tạo được giữ lại.",
     "generating": "Đang tạo...",
     "ollamaHint": "AI cục bộ tích hợp sẽ tự tải ở lần chạy đầu (hoặc dùng Ollama nếu đang bật).",
     "pasteHint": "Đang ở chế độ Dán Truyện — hãy dán hoặc chỉnh sửa trực tiếp nội dung ở khung bên phải.",
@@ -153,8 +159,8 @@
     "sourceTitle": "Nguồn Video Nền",
     "defaultTitle": "Dùng Video Linh Vật Mặc Định",
     "defaultDesc": "Phòng ngủ đầy sao ấm áp · vòng lặp mượt 10 giây",
-    "uploadTitle": "Tải Video Tùy Chỉnh (.mp4, .mov, .mkv, .webm)",
-    "uploadDesc": "Kéo thả hoặc nhấn để chọn tệp",
+    "uploadTitle": "Tải Video Tùy Chỉnh",
+    "uploadDesc": "Kéo thả hoặc nhấn để chọn · MP4, MOV, MKV, WEBM",
     "uploading": "Đang kiểm tra & tải video lên...",
     "resetToDefault": "Khôi phục Video Mặc Định",
     "customBadge": "Video Tùy Chỉnh",

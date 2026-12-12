@@ -268,7 +268,7 @@ export function BackgroundStep({
                 <div className="text-xs text-ink-muted">{t("background.defaultDesc")}</div>
               </div>
               {bgInfo?.source !== "custom" && (
-                <CheckCircle2 className="w-5 h-5 text-ink shrink-0" />
+                <CheckCircle2 className="w-5 h-5 text-sage shrink-0" />
               )}
             </button>
 
@@ -317,17 +317,17 @@ export function BackgroundStep({
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <div className="font-bold text-ink truncate">
+                <div className="font-bold text-ink leading-snug">
                   {uploading
                     ? t("background.uploading")
                     : bgInfo?.source === "custom"
                     ? `${t("background.customBadge")}: ${bgInfo.filename}`
                     : t("background.uploadTitle")}
                 </div>
-                <div className="text-xs text-ink-muted">{t("background.uploadDesc")}</div>
+                <div className="text-xs text-ink-muted mt-0.5">{t("background.uploadDesc")}</div>
               </div>
               {bgInfo?.source === "custom" && !uploading && (
-                <CheckCircle2 className="w-5 h-5 text-ink shrink-0" />
+                <CheckCircle2 className="w-5 h-5 text-sage shrink-0" />
               )}
             </div>
           </section>
@@ -361,7 +361,7 @@ export function BackgroundStep({
                       <div className="font-bold text-ink text-sm sm:text-base">{preset.title}</div>
                       <div className="text-xs text-ink-muted mt-0.5">{preset.desc}</div>
                     </div>
-                    {active && <CheckCircle2 className="w-5 h-5 text-ink shrink-0 mt-0.5" />}
+                    {active && <CheckCircle2 className="w-5 h-5 text-sage shrink-0 mt-0.5" />}
                   </button>
                 );
               })}

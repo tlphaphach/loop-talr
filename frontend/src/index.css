@@ -4,7 +4,7 @@
 
 @layer base {
   html {
-    font-size: 18px;
+    font-size: 16px;
   }
 
   body {
@@ -25,5 +25,36 @@
   textarea,
   select {
     @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-periwinkle focus-visible:ring-offset-2 focus-visible:ring-offset-canvas;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 8px;
+    border-radius: 9999px;
+    background: #FFF7D6;
+    border: 1px solid #EDE1B8;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    background: #FFD820;
+    border: 2px solid #101028;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(16, 16, 40, 0.15);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    background: #FFD820;
+    border: 2px solid #101028;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(16, 16, 40, 0.15);
   }
 }

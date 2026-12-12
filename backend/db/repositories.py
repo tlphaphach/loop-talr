@@ -20,6 +20,8 @@ def _row_to_project(row: Any) -> dict[str, Any]:
         data["tts_options"] = json.loads(raw_opts) if raw_opts else {}
     except json.JSONDecodeError:
         data["tts_options"] = {}
+    if not data.get("target_words"):
+        data["target_words"] = 2500
     return data
 
 
@@ -67,6 +69,7 @@ class ProjectRepository:
             "story_source",
             "prompt_text",
             "story_text",
+            "target_words",
             "llm_model",
             "prompt_tokens",
             "completion_tokens",

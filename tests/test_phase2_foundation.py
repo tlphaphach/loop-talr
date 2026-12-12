@@ -162,3 +162,18 @@ async def test_sse_job_streaming(client: httpx.AsyncClient) -> None:
     assert events[-1]["status"] == "completed"
     assert events[-1]["progress"] == 100.0
     assert events[-1]["trace_id"] == "trace-sse-1"
+
+
+async def test_target_words_persisted_on_project(client: httpx.AsyncClient) -> None:
+    created = await client.post("/api/projects", json={"title": "Target Words Test", "story_source": "ai"})
+    assert created.status_code == 201
+    proj = created.json()
+    assert proj["target_words"] == 2500
+
+    patched = await client.patch(f"/api/projects/{proj['id']}", json={"target_words": 4500})
+    assert patched.status_code == 200
+    assert patched.json()["target_words"] == 4500
+
+    fetched = await client.get(f"/api/projects/{proj['id']}")
+    assert fetched.status_code == 200
+    assert fetched.json()["target_words"] == 4500
