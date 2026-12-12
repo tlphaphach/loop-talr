@@ -41,14 +41,15 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen2.5:3b"
     llm_backend: str = "auto"
     llama_cpp_release: str = "latest"
-    llama_model_filename: str = "qwen2.5-3b-instruct-q4_k_m.gguf"
+    llama_model_name: str = "gemma-4-e4b"
+    llama_model_filename: str = "gemma-4-E4B-it-Q4_K_M.gguf"
     llama_model_url: str = (
-        "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/"
-        "qwen2.5-3b-instruct-q4_k_m.gguf"
+        "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/"
+        "gemma-4-E4B-it-Q4_K_M.gguf"
     )
     llama_idle_timeout_sec: int = 300
     whisper_model: str = "base"
-    max_story_words: int = 5000
+    max_story_words: int = 0
     host: str = "127.0.0.1"
     port: int = 8000
 

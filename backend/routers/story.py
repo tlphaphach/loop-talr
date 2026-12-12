@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import time
@@ -14,7 +15,8 @@ from fastapi.responses import StreamingResponse
 
 from backend.core.errors import AppError, build_error_payload
 from backend.logging_config import trace_id_var
-from backend.schemas import StoryGenerateRequest, StoryStatusResponse, StoryTranscribeResponse
+from backend.providers.llm.harness import StoryMemoryStore
+from backend.schemas import StoryGenerateRequest, StoryMemoryResponse, StoryStatusResponse, StoryTranscribeResponse
 
 logger = logging.getLogger("looptalr.story")
 
@@ -57,6 +59,37 @@ async def get_story_status(request: Request) -> StoryStatusResponse:
     )
 
 
+@router.get("/projects/{project_id}/story/memory", response_model=StoryMemoryResponse)
+async def get_story_memory(project_id: str, request: Request) -> StoryMemoryResponse:
+    repo = request.app.state.projects_repo
+    project = await repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    memory_repo = getattr(request.app.state, "story_memory_repo", None)
+    if memory_repo is None:
+        return StoryMemoryResponse(project_id=project_id)
+
+    bible_row = await memory_repo.get_bible(project_id)
+    checkpoints = await memory_repo.list_checkpoints(project_id)
+    compact_cps = [
+        {
+            "scene_index": cp["scene_index"],
+            "beat_summary": cp["beat_summary"],
+            "scene_summary": cp["scene_summary"],
+            "word_count": cp["word_count"],
+        }
+        for cp in checkpoints
+    ]
+    return StoryMemoryResponse(
+        project_id=project_id,
+        genre_mode=(bible_row or {}).get("genre_mode", "general"),
+        narrative_bridge=(bible_row or {}).get("narrative_bridge", ""),
+        outline=(bible_row or {}).get("outline", []),
+        checkpoints=compact_cps,
+    )
+
+
 @router.post("/projects/{project_id}/story/generate")
 async def generate_story(
     project_id: str,
@@ -93,10 +126,12 @@ async def generate_story(
         started_perf = time.perf_counter()
 
         accumulated_parts: list[str] = []
+        scene_start_offsets: dict[int, int] = {}
         current_word_count = 0
         used_model = payload.model or llm.default_model
         prompt_tokens = 0
         completion_tokens = 0
+        extra_metadata: dict[str, Any] = {}
 
         try:
             async with jobs.heavy_job_semaphore:
@@ -111,11 +146,28 @@ async def generate_story(
                     }
                 )
 
+                memory_repo = getattr(request.app.state, "story_memory_repo", None)
+                memory_store = StoryMemoryStore(memory_repo, project_id) if memory_repo is not None else None
+
+                gen_kwargs: dict[str, Any] = {
+                    "length": payload.length,
+                    "model": payload.model,
+                    "max_words": cfg.max_story_words,
+                }
+                sig = inspect.signature(llm.generate_story_stream)
+                accepts_kwargs = any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+                )
+                if "target_words" in sig.parameters or accepts_kwargs:
+                    gen_kwargs["target_words"] = payload.target_words
+                if "memory_store" in sig.parameters or accepts_kwargs:
+                    gen_kwargs["memory_store"] = memory_store
+                if "resume_from_scene" in sig.parameters or accepts_kwargs:
+                    gen_kwargs["resume_from_scene"] = payload.resume_from_scene
+
                 async for chunk in llm.generate_story_stream(
                     payload.prompt,
-                    length=payload.length,
-                    model=payload.model,
-                    max_words=cfg.max_story_words,
+                    **gen_kwargs,
                 ):
                     if await request.is_disconnected():
                         logger.info("Story generation cancelled by client disconnect (trace_id=%s)", req_trace_id)
@@ -123,24 +175,55 @@ async def generate_story(
                     if chunk.model:
                         used_model = chunk.model
 
-                    if chunk.stage:
+                    if chunk.outline is not None:
+                        outline_payload: dict[str, Any] = {"type": "outline", "beats": chunk.outline}
+                        if chunk.narrative_bridge:
+                            outline_payload["narrative_bridge"] = chunk.narrative_bridge
+                        yield _sse(outline_payload)
+                        continue
+
+                    if chunk.scene_replace_index is not None and chunk.scene_replace_text is not None:
+                        offset = scene_start_offsets.get(chunk.scene_replace_index, len("".join(accumulated_parts)))
+                        prefix = "".join(accumulated_parts)[:offset].rstrip()
+                        full_text = (
+                            f"{prefix}\n\n{chunk.scene_replace_text}"
+                            if prefix
+                            else chunk.scene_replace_text
+                        )
+                        accumulated_parts = [full_text]
+                        current_word_count = len(full_text.split())
                         yield _sse(
                             {
-                                "type": "status",
-                                "stage": chunk.stage,
-                                "progress": chunk.progress or 5.0,
-                                "message_en": chunk.message_en or "Preparing model...",
-                                "message_vi": chunk.message_vi or "Đang chuẩn bị mô hình...",
-                                "trace_id": req_trace_id,
+                                "type": "scene_replace",
+                                "scene_index": chunk.scene_replace_index,
+                                "text": chunk.scene_replace_text,
+                                "full_text": full_text,
+                                "word_count": current_word_count,
                             }
                         )
+                        continue
+
+                    if chunk.stage:
+                        if chunk.stage == "writing_scene" and chunk.active_beat is not None and chunk.active_beat not in scene_start_offsets:
+                            scene_start_offsets[chunk.active_beat] = len("".join(accumulated_parts))
+                        status_payload: dict[str, Any] = {
+                            "type": "status",
+                            "stage": chunk.stage,
+                            "progress": chunk.progress or 5.0,
+                            "message_en": chunk.message_en or "Preparing model...",
+                            "message_vi": chunk.message_vi or "Đang chuẩn bị mô hình...",
+                            "trace_id": req_trace_id,
+                        }
+                        if chunk.active_beat is not None:
+                            status_payload["active_beat"] = chunk.active_beat
+                        yield _sse(status_payload)
                         continue
 
                     if chunk.text:
                         text_to_emit = chunk.text
                         tentative_text = "".join(accumulated_parts) + text_to_emit
                         tentative_words = tentative_text.split()
-                        if len(tentative_words) > cfg.max_story_words:
+                        if cfg.max_story_words > 0 and len(tentative_words) > cfg.max_story_words:
                             capped_text = " ".join(tentative_words[: cfg.max_story_words])
                             prev_text = "".join(accumulated_parts)
                             text_to_emit = capped_text[len(prev_text) :] if capped_text.startswith(prev_text) else ""
@@ -169,6 +252,8 @@ async def generate_story(
                     if chunk.done:
                         prompt_tokens = chunk.prompt_tokens
                         completion_tokens = chunk.completion_tokens
+                        if chunk.metadata:
+                            extra_metadata.update(chunk.metadata)
 
                 final_story = "".join(accumulated_parts).strip()
                 ended_iso = datetime.now(timezone.utc).isoformat()
@@ -198,6 +283,7 @@ async def generate_story(
                         "prompt_tokens": prompt_tokens,
                         "completion_tokens": completion_tokens,
                         "word_count": updated["word_count"] if updated else current_word_count,
+                        **extra_metadata,
                     },
                 )
 

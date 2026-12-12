@@ -11,6 +11,7 @@ import type {
   ProjectReport,
   ProjectUpdatePayload,
   StoryLength,
+  StoryMemoryResponse,
   StorySource,
   StoryStatus,
   StoryStreamEvent,
@@ -152,8 +153,14 @@ export async function transcribeStoryAudio(
   return (await res.json()) as StoryTranscribeResponse;
 }
 
+export async function getStoryMemory(projectId: string): Promise<StoryMemoryResponse> {
+  return request<StoryMemoryResponse>(`/api/projects/${encodeURIComponent(projectId)}/story/memory`);
+}
+
 export interface StoryStreamCallbacks {
   onStatus?: (ev: Extract<StoryStreamEvent, { type: "status" }>) => void;
+  onOutline?: (ev: Extract<StoryStreamEvent, { type: "outline" }>) => void;
+  onSceneReplace?: (ev: Extract<StoryStreamEvent, { type: "scene_replace" }>) => void;
   onChunk?: (ev: Extract<StoryStreamEvent, { type: "chunk" }>) => void;
   onDone?: (ev: Extract<StoryStreamEvent, { type: "done" }>) => void;
   onError?: (err: ApiError) => void;
@@ -161,7 +168,7 @@ export interface StoryStreamCallbacks {
 
 export async function generateStoryStream(
   projectId: string,
-  payload: { prompt: string; length: StoryLength },
+  payload: { prompt: string; length: StoryLength; target_words?: number; resume_from_scene?: number },
   callbacks: StoryStreamCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -211,6 +218,10 @@ export async function generateStoryStream(
         const parsed = JSON.parse(jsonStr) as StoryStreamEvent;
         if (parsed.type === "status") {
           callbacks.onStatus?.(parsed);
+        } else if (parsed.type === "outline") {
+          callbacks.onOutline?.(parsed);
+        } else if (parsed.type === "scene_replace") {
+          callbacks.onSceneReplace?.(parsed);
         } else if (parsed.type === "chunk") {
           callbacks.onChunk?.(parsed);
         } else if (parsed.type === "done") {

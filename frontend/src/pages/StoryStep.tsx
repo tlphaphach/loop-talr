@@ -2,15 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   ClipboardPaste,
+  ListOrdered,
   Loader2,
   Mic,
+  RotateCcw,
   Sparkles,
   Square,
 } from "lucide-react";
 import {
   ApiError,
   generateStoryStream,
+  getStoryMemory,
   transcribeStoryAudio,
 } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
@@ -18,10 +23,16 @@ import type {
   Project,
   ProjectUpdatePayload,
   StoryLength,
+  StoryOutlineBeat,
   StorySource,
 } from "../types";
 
-const MAX_WORDS = 5000;
+const SOFT_WARN_WORDS = 5000;
+const PRESET_WORDS: Record<StoryLength, number> = {
+  short: 1000,
+  medium: 2500,
+  long: 4500,
+};
 
 interface Props {
   project: Project;
@@ -58,10 +69,16 @@ export function StoryStep({
   const [promptText, setPromptText] = useState(project.prompt_text);
   const [storyText, setStoryText] = useState(project.story_text);
   const [length, setLength] = useState<StoryLength>("medium");
+  const [targetWords, setTargetWords] = useState<number>(2500);
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusProgress, setStatusProgress] = useState<number | null>(null);
+  const [outlineBeats, setOutlineBeats] = useState<StoryOutlineBeat[]>([]);
+  const [narrativeBridge, setNarrativeBridge] = useState<string>("");
+  const [checkpointIndices, setCheckpointIndices] = useState<number[]>([]);
+  const [activeBeat, setActiveBeat] = useState<number | null>(null);
+  const [outlineOpen, setOutlineOpen] = useState(true);
 
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -76,11 +93,30 @@ export function StoryStep({
   const promptTextRef = useRef(promptText);
   promptTextRef.current = promptText;
 
-  // Sync local state when switching between projects
+  // Sync local state and persisted harness outline/checkpoints when switching projects
   useEffect(() => {
     setStorySource(project.story_source);
     setPromptText(project.prompt_text);
     setStoryText(project.story_text);
+    setOutlineBeats([]);
+    setNarrativeBridge("");
+    setCheckpointIndices([]);
+    let cancelled = false;
+    void getStoryMemory(project.id)
+      .then((mem) => {
+        if (cancelled) return;
+        if (mem.outline?.length) setOutlineBeats(mem.outline);
+        if (mem.narrative_bridge) setNarrativeBridge(mem.narrative_bridge);
+        if (mem.checkpoints?.length) {
+          setCheckpointIndices(mem.checkpoints.map((cp) => cp.scene_index));
+        }
+      })
+      .catch(() => {
+        // Non-blocking: new projects may not have harness memory yet
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [project.id]);
 
   // Cleanup timers and active streams on unmount
@@ -109,8 +145,9 @@ export function StoryStep({
   }, [isRecording]);
 
   const wordCount = useMemo(() => countWords(storyText), [storyText]);
-  const wordPct = Math.min(100, Math.round((wordCount / MAX_WORDS) * 100));
-  const overLimit = wordCount > MAX_WORDS;
+  const clampedTargetWords = Math.max(300, Math.min(100000, Math.round(targetWords || 2500)));
+  const wordPct = Math.min(100, Math.round((wordCount / clampedTargetWords) * 100));
+  const showLongNotice = wordCount > SOFT_WARN_WORDS || clampedTargetWords > SOFT_WARN_WORDS;
   const totalTokens = (project.prompt_tokens || 0) + (project.completion_tokens || 0);
 
   const schedulePromptSave = useCallback(
@@ -128,7 +165,6 @@ export function StoryStep({
   const scheduleStorySave = useCallback(
     (nextStory: string) => {
       if (storyTimerRef.current) window.clearTimeout(storyTimerRef.current);
-      if (countWords(nextStory) > MAX_WORDS) return;
       storyTimerRef.current = window.setTimeout(() => {
         if (nextStory !== project.story_text) {
           void onUpdateProject({
@@ -237,7 +273,7 @@ export function StoryStep({
     }
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (resumeFromScene?: number) => {
     if (isGenerating) {
       abortRef.current?.abort();
       setIsGenerating(false);
@@ -257,6 +293,13 @@ export function StoryStep({
     setStatusMessage(t("story.generating"));
     setStatusProgress(5);
     setStoryText("");
+    if (!resumeFromScene) {
+      setOutlineBeats([]);
+      setNarrativeBridge("");
+      setCheckpointIndices([]);
+    }
+    setActiveBeat(null);
+    setOutlineOpen(true);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -264,11 +307,26 @@ export function StoryStep({
     try {
       await generateStoryStream(
         project.id,
-        { prompt: trimmedPrompt, length },
+        {
+          prompt: trimmedPrompt,
+          length,
+          target_words: clampedTargetWords,
+          ...(resumeFromScene ? { resume_from_scene: resumeFromScene } : {}),
+        },
         {
           onStatus: (ev) => {
             setStatusMessage(lang === "vi" ? ev.message_vi : ev.message_en);
             setStatusProgress(typeof ev.progress === "number" ? ev.progress : null);
+            setActiveBeat(typeof ev.active_beat === "number" ? ev.active_beat : null);
+          },
+          onOutline: (ev) => {
+            setOutlineBeats(ev.beats);
+            if (ev.narrative_bridge) {
+              setNarrativeBridge(ev.narrative_bridge);
+            }
+          },
+          onSceneReplace: (ev) => {
+            setStoryText(ev.full_text);
           },
           onChunk: (ev) => {
             setStoryText((prev) => prev + ev.text);
@@ -278,6 +336,13 @@ export function StoryStep({
               setStoryText(ev.project.story_text);
               setPromptText(ev.project.prompt_text);
               onProjectSynced(ev.project);
+              void getStoryMemory(ev.project.id)
+                .then((mem) => {
+                  if (mem.outline?.length) setOutlineBeats(mem.outline);
+                  if (mem.narrative_bridge) setNarrativeBridge(mem.narrative_bridge);
+                  setCheckpointIndices(mem.checkpoints.map((cp) => cp.scene_index));
+                })
+                .catch(() => {});
             }
           },
           onError: (apiErr) => {
@@ -295,11 +360,12 @@ export function StoryStep({
       setIsGenerating(false);
       setStatusMessage(null);
       setStatusProgress(null);
+      setActiveBeat(null);
     }
   };
 
   const handleNextNarrator = async () => {
-    if (isGenerating || overLimit) return;
+    if (isGenerating) return;
     if (promptTimerRef.current) window.clearTimeout(promptTimerRef.current);
     if (storyTimerRef.current) window.clearTimeout(storyTimerRef.current);
 
@@ -312,11 +378,7 @@ export function StoryStep({
     await onNextStep();
   };
 
-  const progressBarColor = overLimit
-    ? "bg-coral"
-    : wordPct >= 85
-      ? "bg-sunny-hover"
-      : "bg-periwinkle";
+  const progressBarColor = wordPct >= 85 ? "bg-sunny-hover" : "bg-periwinkle";
 
   return (
     <div className="space-y-6">
@@ -442,9 +504,12 @@ export function StoryStep({
                   <button
                     key={opt}
                     type="button"
-                    onClick={() => setLength(opt)}
+                    onClick={() => {
+                      setLength(opt);
+                      setTargetWords(PRESET_WORDS[opt]);
+                    }}
                     className={`min-h-[48px] px-2.5 py-2 rounded-xl text-sm font-bold border transition-all text-center ${
-                      active
+                      active && targetWords === PRESET_WORDS[opt]
                         ? "bg-sunny border-sunny-hover text-ink shadow-sm"
                         : "bg-canvas border-warm-border text-ink-muted hover:text-ink hover:bg-hero"
                     }`}
@@ -454,6 +519,28 @@ export function StoryStep({
                 );
               })}
             </div>
+            <div className="flex flex-col gap-1.5 pt-1">
+              <label htmlFor="target-words-input" className="text-sm font-semibold text-ink-secondary">
+                {t("story.customWordsLabel")}
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="target-words-input"
+                  type="number"
+                  min={300}
+                  max={100000}
+                  step={500}
+                  value={targetWords}
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value);
+                    setTargetWords(Number.isFinite(parsed) ? parsed : 2500);
+                  }}
+                  className="w-36 min-h-[48px] rounded-xl bg-canvas border border-warm-border px-3.5 py-2 text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-periwinkle"
+                />
+                <span className="text-sm font-semibold text-ink-muted">{t("story.targetWordsUnit")}</span>
+              </div>
+              <p className="text-xs text-ink-muted">{t("story.customWordsHint")}</p>
+            </div>
           </div>
 
           {/* Primary Generate / Stop Button */}
@@ -461,7 +548,7 @@ export function StoryStep({
             <button
               type="button"
               disabled={!isGenerating && !promptText.trim()}
-              onClick={handleGenerate}
+              onClick={() => void handleGenerate()}
               className={`w-full min-h-[52px] px-6 py-3.5 rounded-xl font-bold text-lg inline-flex items-center justify-center gap-2.5 transition-all shadow-soft ${
                 isGenerating
                   ? "bg-coral-bg border border-coral text-coral-text hover:opacity-90"
@@ -509,6 +596,94 @@ export function StoryStep({
             </div>
           </div>
 
+          {outlineBeats.length > 0 && (
+            <div className="rounded-xl bg-hero border border-hero-border overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setOutlineOpen((prev) => !prev)}
+                className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-canvas/50 transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <ListOrdered className="w-4 h-4 text-periwinkle shrink-0" />
+                  <span className="text-sm font-bold text-ink">{t("story.outlineTitle")}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-card border border-warm-border text-xs font-bold text-ink-secondary">
+                    {outlineBeats.length} {t("story.outlineScenes")}
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-ink-muted">
+                  {outlineOpen ? (
+                    <>
+                      <span>{t("story.outlineHide")}</span>
+                      <ChevronUp className="w-4 h-4" />
+                    </>
+                  ) : (
+                    <>
+                      <span>{t("story.outlineShow")}</span>
+                      <ChevronDown className="w-4 h-4" />
+                    </>
+                  )}
+                </span>
+              </button>
+
+              {outlineOpen && (
+                <div className="px-4 pb-3 pt-1.5 space-y-2 border-t border-hero-border">
+                  {narrativeBridge && (
+                    <div className="rounded-lg bg-periwinkle-bg/70 border border-periwinkle/30 px-3 py-2 text-xs text-ink-secondary">
+                      <span className="font-bold text-periwinkle-text">{t("story.narrativeBridgeLabel")}: </span>
+                      <span>{narrativeBridge}</span>
+                    </div>
+                  )}
+                  <ol className="space-y-1.5">
+                    {outlineBeats.map((beat) => {
+                      const isActive = isGenerating && activeBeat === beat.index;
+                      const isDone =
+                        !isGenerating || (activeBeat !== null && beat.index < activeBeat);
+                      const hasCheckpoint = !isGenerating && checkpointIndices.includes(beat.index);
+                      return (
+                        <li
+                          key={beat.index}
+                          className={`flex items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-sm transition-colors ${
+                            isActive
+                              ? "bg-sunny/35 text-ink font-semibold"
+                              : isDone
+                                ? "text-ink-secondary"
+                                : "text-ink-muted"
+                          }`}
+                        >
+                          <span className="font-bold text-xs mt-0.5 shrink-0 w-5 text-periwinkle">
+                            {beat.index}.
+                          </span>
+                          <span className="flex-1 leading-snug">{beat.summary}</span>
+                          {isActive && (
+                            <span className="px-2 py-0.5 rounded-full bg-sunny text-ink text-[11px] font-bold shrink-0">
+                              {t("story.outlineWriting")}
+                            </span>
+                          )}
+                          {!isActive && isDone && !hasCheckpoint && (
+                            <span className="px-2 py-0.5 rounded-full bg-card border border-warm-border text-ink-muted text-[11px] font-semibold shrink-0">
+                              {t("story.outlineDone")}
+                            </span>
+                          )}
+                          {hasCheckpoint && (
+                            <button
+                              type="button"
+                              onClick={() => void handleGenerate(beat.index)}
+                              className="px-2.5 py-0.5 rounded-full bg-card hover:bg-sunny/40 border border-warm-border text-ink text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors"
+                              title={t("story.retryFromHere")}
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>{t("story.retryFromHere")}</span>
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              )}
+            </div>
+          )}
+
           <textarea
             aria-label={t("story.editorTitle")}
             rows={13}
@@ -518,12 +693,12 @@ export function StoryStep({
             className="w-full rounded-xl bg-canvas border border-warm-border p-5 text-lg text-ink leading-relaxed placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-periwinkle resize-y"
           />
 
-          {overLimit && (
+          {showLongNotice && (
             <div
-              role="alert"
-              className="rounded-xl bg-coral-bg border border-coral px-4 py-3 text-sm font-bold text-coral-text"
+              role="status"
+              className="rounded-xl bg-hero border border-sunny-hover px-4 py-3 text-sm font-semibold text-ink-secondary"
             >
-              {t("story.wordLimitError")}
+              {t("story.longStoryNotice")}
             </div>
           )}
 
@@ -531,8 +706,8 @@ export function StoryStep({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-warm-border">
             <div className="flex flex-col gap-1.5 min-w-[240px]">
               <div className="flex items-center justify-between text-sm font-bold">
-                <span className={overLimit ? "text-coral-text" : "text-ink"}>
-                  {wordCount.toLocaleString()} / 5,000 {t("dashboard.wordsUnit")}
+                <span className="text-ink">
+                  {wordCount.toLocaleString()} / {clampedTargetWords.toLocaleString()} {t("dashboard.wordsUnit")}
                 </span>
                 <span className="text-ink-muted">{wordPct}%</span>
               </div>
@@ -546,7 +721,7 @@ export function StoryStep({
 
             <button
               type="button"
-              disabled={isGenerating || overLimit}
+              disabled={isGenerating}
               onClick={handleNextNarrator}
               className="min-h-[48px] px-7 py-3 rounded-xl bg-sunny hover:bg-sunny-hover text-ink font-bold text-base inline-flex items-center justify-center gap-2 transition-all shadow-soft shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
             >

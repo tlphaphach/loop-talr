@@ -99,7 +99,17 @@ class JobResponse(BaseModel):
 class StoryGenerateRequest(BaseModel):
     prompt: str = Field(..., min_length=1, max_length=4000)
     length: Literal["short", "medium", "long"] = "medium"
+    target_words: int | None = Field(default=None, ge=300, le=100000)
+    resume_from_scene: int | None = Field(default=None, ge=1)
     model: str | None = None
+
+
+class StoryMemoryResponse(BaseModel):
+    project_id: str
+    genre_mode: str = "general"
+    narrative_bridge: str = ""
+    outline: list[dict[str, Any]] = Field(default_factory=list)
+    checkpoints: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class StoryTranscribeResponse(BaseModel):

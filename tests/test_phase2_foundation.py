@@ -71,19 +71,30 @@ async def test_project_crud_and_storage_cleanup(client: httpx.AsyncClient) -> No
     assert err["trace_id"]
 
 
-async def test_story_5000_word_limit_rejected(client: httpx.AsyncClient) -> None:
+async def test_story_unlimited_and_optional_explicit_cap(client: httpx.AsyncClient) -> None:
+    app = client._test_app  # type: ignore[attr-defined]
     created = (await client.post("/api/projects", json={"title": "Long Story"})).json()
     project_id = created["id"]
 
-    too_long = " ".join(["từ"] * 5001)
-    resp = await client.patch(f"/api/projects/{project_id}", json={"story_text": too_long})
-    assert resp.status_code == 422
-    body = resp.json()
-    assert body["error_code"] == "STORY_WORD_LIMIT_EXCEEDED"
-    assert body["message_en"]
-    assert body["message_vi"]
-    assert body["suggestion"]
-    assert body["trace_id"]
+    over_5000 = " ".join(["từ"] * 5500)
+    ok_resp = await client.patch(f"/api/projects/{project_id}", json={"story_text": over_5000})
+    assert ok_resp.status_code == 200
+    assert ok_resp.json()["word_count"] == 5500
+
+    # Explicit positive cap still enforces STORY_WORD_LIMIT_EXCEEDED
+    orig_cap = app.state.projects_repo.max_story_words
+    app.state.projects_repo.max_story_words = 5000
+    try:
+        resp = await client.patch(f"/api/projects/{project_id}", json={"story_text": over_5000})
+        assert resp.status_code == 422
+        body = resp.json()
+        assert body["error_code"] == "STORY_WORD_LIMIT_EXCEEDED"
+        assert body["message_en"]
+        assert body["message_vi"]
+        assert body["suggestion"]
+        assert body["trace_id"]
+    finally:
+        app.state.projects_repo.max_story_words = orig_cap
 
 
 async def test_preferences_persistence(client: httpx.AsyncClient) -> None:

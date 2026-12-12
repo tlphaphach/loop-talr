@@ -46,6 +46,32 @@ CREATE TABLE IF NOT EXISTS user_preferences (
     value_json TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS story_bibles (
+    project_id TEXT PRIMARY KEY,
+    genre_mode TEXT NOT NULL DEFAULT 'general',
+    world_rules_json TEXT NOT NULL DEFAULT '{}',
+    bible_json TEXT NOT NULL DEFAULT '{}',
+    narrative_bridge TEXT NOT NULL DEFAULT '',
+    outline_json TEXT NOT NULL DEFAULT '[]',
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS story_scene_checkpoints (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id TEXT NOT NULL,
+    scene_index INTEGER NOT NULL,
+    beat_summary TEXT NOT NULL DEFAULT '',
+    scene_text TEXT NOT NULL DEFAULT '',
+    scene_summary TEXT NOT NULL DEFAULT '',
+    entities_json TEXT NOT NULL DEFAULT '[]',
+    world_state_json TEXT NOT NULL DEFAULT '{}',
+    word_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    UNIQUE(project_id, scene_index),
+    FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+);
 """
 
 
@@ -55,6 +81,7 @@ class Database:
     def __init__(self, db_path: Path) -> None:
         self.db_path = db_path
         self._conn: aiosqlite.Connection | None = None
+        self.fts5_available: bool = False
 
     @property
     def conn(self) -> aiosqlite.Connection:
@@ -69,6 +96,14 @@ class Database:
         await self._conn.execute("PRAGMA journal_mode=WAL;")
         await self._conn.execute("PRAGMA foreign_keys=ON;")
         await self._conn.executescript(SCHEMA_SQL)
+        try:
+            await self._conn.execute(
+                "CREATE VIRTUAL TABLE IF NOT EXISTS story_scene_fts "
+                "USING fts5(project_id UNINDEXED, scene_index UNINDEXED, scene_summary, entities_text)"
+            )
+            self.fts5_available = True
+        except aiosqlite.OperationalError:
+            self.fts5_available = False
         await self._conn.commit()
 
     async def close(self) -> None:
