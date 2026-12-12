@@ -89,7 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="LoopTalr API",
-        version="1.0.0",
+        version="1.1.0",
         lifespan=lifespan,
     )
 
