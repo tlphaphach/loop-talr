@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { BookOpen, Check, Edit3, Plus, Trash2, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { BookOpen, Check, Edit3, Plus, Search, Trash2, X } from "lucide-react";
 import { useI18n } from "../i18n/I18nContext";
-import type { Project } from "../types";
+import type { Project, ProjectStatus } from "../types";
 
 interface Props {
   projects: Project[];
@@ -26,6 +26,17 @@ export function ProjectsDashboard({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | ProjectStatus>("all");
+
+  const filteredProjects = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return projects.filter((p) => {
+      if (statusFilter !== "all" && p.status !== statusFilter) return false;
+      if (q && !p.title.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [projects, searchQuery, statusFilter]);
 
   const formatDate = (iso: string) => {
     try {
@@ -41,20 +52,20 @@ export function ProjectsDashboard({
   const statusBadge = (status: Project["status"]) => {
     if (status === "completed") {
       return (
-        <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-periwinkle-bg text-periwinkle-text text-xs font-bold">
+        <span className="inline-flex items-center px-3 py-1 rounded-full bg-sage-bg border border-sage-border text-sage-text text-xs font-bold">
           {t("dashboard.statusCompleted")}
         </span>
       );
     }
     if (status === "in_progress") {
       return (
-        <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-hero text-ink border border-sunny-hover text-xs font-bold">
+        <span className="inline-flex items-center px-3 py-1 rounded-full bg-hero text-ink border border-sunny-hover text-xs font-bold">
           {t("dashboard.statusInProgress")}
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-coral-bg text-coral-text text-xs font-bold">
+      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-coral-bg text-coral-text text-xs font-bold">
         <span className="w-2 h-2 rounded-full bg-coral" />
         <span>{t("dashboard.statusDraft")}</span>
       </span>
@@ -95,22 +106,59 @@ export function ProjectsDashboard({
           </div>
         </div>
 
-        {/* Restrained 4-point sparkle + minimal filmstrip perforation motif */}
-        <div aria-hidden="true" className="hidden md:flex items-center gap-5 relative z-10 opacity-85 shrink-0">
-          <svg fill="none" height="28" viewBox="0 0 28 28" width="28">
+        {/* Subtle 4-point sparkle accent */}
+        <div aria-hidden="true" className="hidden md:flex items-center relative z-10 opacity-90 shrink-0 pr-2">
+          <svg fill="none" height="30" viewBox="0 0 28 28" width="30">
             <path
               d="M14 0L16.8 11.2L28 14L16.8 16.8L14 28L11.2 16.8L0 14L11.2 11.2L14 0Z"
               fill="#FFD820"
             />
           </svg>
-          <div className="flex flex-col gap-2 py-2 px-2.5 rounded-xl border border-hero-border bg-card/70">
-            <span className="w-2.5 h-2 rounded-sm bg-sunny-hover/65" />
-            <span className="w-2.5 h-2 rounded-sm bg-sunny-hover/65" />
-            <span className="w-2.5 h-2 rounded-sm bg-sunny-hover/65" />
-            <span className="w-2.5 h-2 rounded-sm bg-sunny-hover/65" />
-          </div>
         </div>
       </section>
+
+      {/* Search & Status Filter Toolbar */}
+      {!loading && projects.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="w-4 h-4 text-ink-muted pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t("dashboard.searchPlaceholder")}
+              className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-card border border-warm-border text-sm font-medium text-ink placeholder:text-ink-muted"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter projects">
+            {(
+              [
+                { id: "all", label: t("dashboard.filterAll") },
+                { id: "in_progress", label: t("dashboard.statusInProgress") },
+                { id: "completed", label: t("dashboard.statusCompleted") },
+                { id: "draft", label: t("dashboard.statusDraft") },
+              ] as const
+            ).map((opt) => {
+              const active = statusFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setStatusFilter(opt.id)}
+                  className={`min-h-[38px] px-4 rounded-full text-xs sm:text-sm font-bold transition-colors ${
+                    active
+                      ? "bg-ink text-card shadow-sm"
+                      : "bg-card border border-warm-border text-ink-muted hover:text-ink hover:bg-hero/60"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Projects Grid or Empty State */}
       {loading ? (
@@ -140,10 +188,24 @@ export function ProjectsDashboard({
             <span>{t("dashboard.createFirst").replace(/^\+\s*/, "")}</span>
           </button>
         </section>
+      ) : filteredProjects.length === 0 ? (
+        <section className="rounded-2xl bg-card border border-warm-border p-10 text-center shadow-soft space-y-4">
+          <p className="text-lg font-bold text-ink">{t("dashboard.noMatches")}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery("");
+              setStatusFilter("all");
+            }}
+            className="min-h-[44px] px-5 rounded-xl bg-sunny hover:bg-sunny-hover text-ink text-sm font-bold inline-flex items-center justify-center transition-colors"
+          >
+            {t("dashboard.clearFilters")}
+          </button>
+        </section>
       ) : (
         <section aria-label={t("dashboard.welcomeTitle")}>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {projects.map((p) => {
+            {filteredProjects.map((p) => {
               const stepKey = STEP_LABELS[Math.max(0, Math.min(4, p.current_step - 1))];
               const isEditing = editingId === p.id;
               const isConfirmingDelete = confirmDeleteId === p.id;
@@ -152,12 +214,19 @@ export function ProjectsDashboard({
               return (
                 <article
                   key={p.id}
-                  className="bg-card rounded-2xl border border-warm-border p-6 shadow-soft hover:-translate-y-0.5 hover:shadow-soft-hover flex flex-col justify-between gap-6 transition-all duration-200"
+                  onClick={() => {
+                    if (!isEditing && !isConfirmingDelete) {
+                      onOpenProject(p);
+                    }
+                  }}
+                  className={`bg-card rounded-2xl border border-warm-border p-6 shadow-soft hover:-translate-y-0.5 hover:shadow-soft-hover flex flex-col justify-between gap-6 transition-all duration-200 ${
+                    !isEditing && !isConfirmingDelete ? "cursor-pointer" : ""
+                  }`}
                 >
                   <div className="space-y-4">
                     <div className="flex items-center justify-between gap-2">
                       {statusBadge(p.status)}
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           onClick={() => startEdit(p)}
@@ -178,12 +247,11 @@ export function ProjectsDashboard({
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
-                        <BookOpen className="w-5 h-5 text-ink-muted ml-1" />
                       </div>
                     </div>
 
                     {isEditing ? (
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="text"
                           value={draftTitle}
@@ -213,16 +281,16 @@ export function ProjectsDashboard({
                         </button>
                       </div>
                     ) : (
-                      <h2 className="text-[20px] leading-snug font-bold text-ink line-clamp-2">
+                      <h2 className="text-xl leading-snug font-bold text-ink line-clamp-2">
                         {p.title}
                       </h2>
                     )}
 
-                    <div className="space-y-2 pt-2 border-t border-warm-border/60 text-[15px]">
+                    <div className="space-y-2 pt-2 border-t border-warm-border/60 text-sm">
                       <div className="flex justify-between gap-2">
                         <span className="text-ink-muted">{t("dashboard.wordCount")}</span>
                         <span className="font-bold text-ink">
-                          {p.word_count.toLocaleString()} / 5,000 {t("dashboard.wordsUnit")}
+                          {p.word_count.toLocaleString()} {t("dashboard.wordsUnit")}
                         </span>
                       </div>
                       <div className="flex justify-between gap-2">
@@ -239,7 +307,10 @@ export function ProjectsDashboard({
                   </div>
 
                   {isConfirmingDelete ? (
-                    <div className="rounded-xl bg-coral-bg border border-coral/40 p-3.5 space-y-2.5">
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="rounded-xl bg-coral-bg border border-coral/40 p-3.5 space-y-2.5"
+                    >
                       <p className="text-sm font-bold text-ink">{t("dashboard.confirmDelete")}</p>
                       <p className="text-xs text-ink-muted">{t("dashboard.confirmDeleteDesc")}</p>
                       <div className="flex items-center gap-2">
@@ -262,8 +333,11 @@ export function ProjectsDashboard({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => onOpenProject(p)}
-                      className={`w-full min-h-[48px] px-4 rounded-xl text-base font-bold inline-flex items-center justify-center active:scale-[0.98] transition-all ${
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenProject(p);
+                      }}
+                      className={`w-full min-h-[46px] px-4 rounded-xl text-base font-bold inline-flex items-center justify-center active:scale-[0.98] transition-all ${
                         isCompleted
                           ? "bg-card border border-warm-border text-ink hover:bg-hero/60"
                           : "bg-sunny hover:bg-sunny-hover text-ink"

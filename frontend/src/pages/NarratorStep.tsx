@@ -26,6 +26,7 @@ import {
   subscribeJobEvents,
   synthesizeNarratorSample,
 } from "../api/client";
+import { AudioPlayer } from "../components/AudioPlayer";
 import { useI18n } from "../i18n/I18nContext";
 import type {
   JobEvent,
@@ -100,14 +101,9 @@ export function NarratorStep({
 
   const initializedRef = useRef(false);
   const unsubRef = useRef<(() => void) | null>(null);
-  const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const stopSampleAudio = () => {
-    const el = sampleAudioRef.current;
-    if (el) {
-      el.pause();
-      el.currentTime = 0;
-    }
+    setSampleAudioSrc(null);
   };
 
   // Load TTS engines and remembered defaults on mount / project switch
@@ -426,10 +422,10 @@ export function NarratorStep({
 
               const badgeStyle =
                 eng.status === "ready" && eng.model_cached
-                  ? "bg-periwinkle-bg text-periwinkle-text"
+                  ? "bg-sage-bg text-sage-text border border-sage-border"
                   : eng.status === "ready"
-                    ? "bg-amber-100 text-amber-900"
-                    : "bg-neutral-100 text-ink-muted";
+                    ? "bg-hero text-ink border border-sunny-hover"
+                    : "bg-canvas border border-warm-border text-ink-muted";
 
               return (
                 <button
@@ -445,11 +441,11 @@ export function NarratorStep({
                         : "bg-card border-warm-border hover:border-sunny/70 hover:bg-hero/40 shadow-soft"
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-lg font-bold text-ink leading-snug">{eng.name}</span>
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${badgeStyle}`}>
+                  <div className="space-y-2.5">
+                    <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold ${badgeStyle}`}>
                       {statusLabel}
                     </span>
+                    <div className="text-lg font-bold text-ink leading-snug">{eng.name}</div>
                   </div>
                   <p className="text-sm text-ink-muted mt-3">
                     {lang === "vi" ? eng.tagline_vi : eng.tagline_en}
@@ -474,7 +470,7 @@ export function NarratorStep({
                 type="button"
                 disabled={downloadingModel || sampling || generating}
                 onClick={() => ensureEngineDownloaded(Boolean(currentEngine.model_cached))}
-                className="min-h-[40px] px-3.5 rounded-xl bg-cream border border-warm-border hover:bg-hero text-ink text-xs sm:text-sm font-bold inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+                className="min-h-[40px] px-3.5 rounded-xl bg-canvas border border-warm-border hover:bg-hero text-ink text-xs sm:text-sm font-bold inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
               >
                 {downloadingModel ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -510,7 +506,7 @@ export function NarratorStep({
                     setSampleResult(null);
                     setSampleAudioSrc(null);
                   }}
-                  className="w-full min-h-[48px] appearance-none pl-4 pr-11 rounded-xl bg-cream border border-warm-border text-base font-medium text-ink cursor-pointer focus:outline-none focus:ring-2 focus:ring-sunny"
+                  className="w-full min-h-[48px] appearance-none pl-4 pr-11 rounded-xl bg-canvas border border-warm-border text-base font-medium text-ink cursor-pointer focus:outline-none focus:ring-2 focus:ring-periwinkle"
                 >
                   {currentEngine.voices.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -665,7 +661,7 @@ export function NarratorStep({
                 {showTech ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </button>
               {showTech && (
-                <pre className="mt-2 p-3 rounded-xl bg-cream border border-warm-border text-xs text-ink overflow-x-auto">
+                <pre className="mt-2 p-3 rounded-xl bg-canvas border border-warm-border text-xs text-ink overflow-x-auto">
                   {JSON.stringify(jobEvent.technical, null, 2)}
                 </pre>
               )}
@@ -676,17 +672,17 @@ export function NarratorStep({
 
       {/* Generated Narration Audio Player */}
       {narrationUrl && !generating && (
-        <section className="bg-hero border border-hero-border rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <section className="bg-sage-bg border border-sage-border rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="w-6 h-6 text-sage shrink-0" />
             <div>
               <p className="font-bold text-ink">{t("narrator.narrationReady")}</p>
-              <p className="text-sm text-ink-muted">
+              <p className="text-sm text-sage-text font-medium">
                 {t("narrator.durationLabel")}: {formatDuration(project.audio_duration_sec)}
               </p>
             </div>
           </div>
-          <audio controls src={narrationUrl} className="h-11 max-w-full" />
+          <AudioPlayer src={narrationUrl} />
         </section>
       )}
 
@@ -697,19 +693,14 @@ export function NarratorStep({
             type="button"
             disabled={downloadingModel || sampling || generating || !isEngineReady}
             onClick={handleHearSample}
-            className="min-h-[48px] px-5 rounded-xl bg-periwinkle-text hover:opacity-95 text-white font-bold inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed transition-opacity"
+            className="min-h-[48px] px-5 rounded-xl bg-periwinkle-bg text-periwinkle-text border border-periwinkle/30 hover:bg-periwinkle/15 font-bold inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
           >
             {sampling ? <Loader2 className="w-4 h-4 animate-spin" /> : <Volume2 className="w-4 h-4" />}
             <span>{sampling ? t("narrator.generatingSample") : t("narrator.hearSample")}</span>
           </button>
 
           {sampleResult && sampleAudioSrc && (
-            <div className="flex items-center gap-3 rounded-xl bg-card border border-warm-border px-3 py-1.5 shadow-soft">
-              <span className="text-xs font-bold text-ink-muted">
-                {formatDuration(sampleResult.duration_sec)}
-              </span>
-              <audio ref={sampleAudioRef} controls autoPlay src={sampleAudioSrc} className="h-9" />
-            </div>
+            <AudioPlayer src={sampleAudioSrc} autoPlay compact />
           )}
         </div>
 

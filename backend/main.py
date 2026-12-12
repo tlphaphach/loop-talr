@@ -15,7 +15,7 @@ from backend.core.health import HealthService
 from backend.core.jobs import JobManager
 from backend.core.storage import LocalStorageService
 from backend.db.database import Database
-from backend.db.repositories import PreferencesRepository, ProjectRepository
+from backend.db.repositories import PreferencesRepository, ProjectRepository, StoryMemoryRepository
 from backend.logging_config import setup_logging
 from backend.providers.llm.auto import AutoLLMProvider
 from backend.providers.llm.llama_server import ManagedLlamaServerProvider
@@ -48,7 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             model_filename=cfg.llama_model_filename,
             model_url=cfg.llama_model_url,
             idle_timeout_sec=cfg.llama_idle_timeout_sec,
-            default_model=cfg.ollama_model,
+            default_model=cfg.llama_model_name,
         )
         llm_provider = AutoLLMProvider(
             ollama_provider=ollama_provider,
@@ -70,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.jobs = jobs
         app.state.projects_repo = ProjectRepository(db, max_story_words=cfg.max_story_words)
         app.state.prefs_repo = PreferencesRepository(db)
+        app.state.story_memory_repo = StoryMemoryRepository(db)
         app.state.llm_provider = llm_provider
         app.state.stt_provider = FasterWhisperSTTProvider(
             model_size=cfg.whisper_model,

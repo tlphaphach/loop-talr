@@ -9,7 +9,7 @@ LoopTalr is built for Vietnamese storytellers and content creators who want a ca
 ## Why Creators Love LoopTalr
 
 - **Zero Cost & Completely Offline**: Runs locally on your computer with free-tier AI, offline voice input, local Vietnamese Text-to-Speech, and FFmpeg video merging.
-- **Designed for Eye Comfort**: Warm, low-glare cream canvas (`#FFFDF5`), high-contrast deep indigo text (`#101028`), large readable `Be Vietnam Pro` typography, and comfortable `48px+` buttons.
+- **Designed for Eye Comfort**: Warm, low-glare cream canvas (`#FFFDF5`), high-contrast deep indigo text (`#101028`), large readable `Be Vietnam Pro` typography, sage-emerald status indicators (`#10B981`), and comfortable `44px–48px` buttons.
 - **Never Lose Your Work**: Every edit, step change, and setting is automatically saved to your local library. Close the app mid-story and pick up right where you left off.
 - **Bilingual (`VI | EN`)**: Switch effortlessly between Vietnamese and English at any time from the top bar.
 
@@ -27,9 +27,10 @@ When you open LoopTalr, you land on the **Projects Dashboard**—a clean home ba
 - **Start a New Story**: Click **`+ New Project`** in the top-right corner to open a fresh 5-stage workspace.
 - **Check System Readiness**: The **`Offline Ready · RAM OK`** pill in the top bar gives you an instant green/amber/red health check. Click it anytime to inspect your available RAM, free disk space, FFmpeg status, and local AI model readiness.
 - **Switch Language (`VI | EN`)**: Toggle between **Vietnamese** and **English** with one click—your preference is remembered automatically.
-- **Track Every Story at a Glance**: Each project card displays its status (**Draft**, **In Progress**, or **Completed**), current word count (out of **5,000 words**), last active step, and last updated time.
+- **Search & Filter Your Library**: Use the search bar (`Search stories...`) and status filter pills (**All**, **In Progress**, **Completed**, **Draft**) to jump straight to any project.
+- **Track Every Story at a Glance**: Each clickable project card displays its status (**Draft**, **In Progress**, or **Completed**), current word count, last active step, and last updated time.
 - **Resume, Rename, or Clean Up**:
-  - Click **`Resume`** (or **`View Report`** for completed videos) to jump straight back into your project.
+  - Click anywhere on a card or click **`Resume`** (or **`View Report`** for completed videos) to jump straight back into your project.
   - Use the **pencil icon** to rename a story inline, or the **trash icon** to delete a project along with its temporary files.
 
 ---
@@ -41,18 +42,17 @@ Opening or creating a project brings you into the focused **5-Stage Wizard**, de
 ![LoopTalr 5-Stage Story Wizard](screenshots/wizard.png)
 
 **How the workspace helps you stay in flow:**
-1. **Inline Title & Auto-Save**: Click the pencil icon next to your project title to rename it anytime. The **`Auto-saved ✓`** badge in the top bar confirms your work is safely stored locally.
-2. **Step-by-Step Progress Bar**: Jump between stages (**1. Story → 2. Narrator → 3. Background → 4. Render → 5. Report**) or use **`Back`** / **`Continue to Next Step`** at the bottom of the card.
+1. **Unified Title & Auto-Save**: Click the pencil icon next to your project title to rename it anytime, see your live word count pill, and confirm your work is safely stored locally with the sage-emerald **`Auto-saved ✓`** badge in the top bar.
+2. **Zero-Scroll 5-Stage Stepper**: Jump between stages (**1. Story → 2. Narrator → 3. Background → 4. Render → 5. Report**) in the unified header strip or use **`Back`** / **`Next`** at the bottom of the workspace.
 3. **What Each Stage Does**:
    - **Step 1 — Story (Live!)**:
-     - Switch between **Generate with AI (Offline)** (zero-setup built-in `llama-server` + `Qwen2.5-3B-Instruct-Q4_K_M` downloaded on-demand on first AI run on Windows & macOS, or local Ollama if already running) and **Paste Pre-written Story**.
+     - Switch between **Generate with AI (Offline)** (zero-setup built-in `llama-server` + `Gemma 4 E4B` `Q4_K_M` downloaded on-demand on first AI run on Windows & macOS, or local Ollama if already running) and **Paste Pre-written Story** (which expands the Story Editor to full width for distraction-free writing).
      - Use **Voice Input · Offline** (`faster-whisper`) to dictate your story idea in Vietnamese directly from your microphone.
-     - Choose target length (**Short ~1,000w**, **Medium ~2,500w**, **Long ~4,500w**) and watch the story stream live into the high-contrast **Story Editor** with automatic length-enforcing continuation passes.
-     - Track the live **5,000-word cap** with color-coded progress and automatic saving on every edit, then click **`Next: Narrator`**.
+     - Choose a quick preset (**Short ~1,000w**, **Medium ~2,500w**, **Long ~4,500w**) or enter any custom target word count (`300–100,000` words) — your selected target word count is automatically persisted with your project before generation starts. Stories over `8,000` words automatically plan chapter-by-chapter, with a collapsible live **Story Outline** preview, **Story Harness** world-state & 4-tier long-term memory (including **Narrative Bridge** resolution for conflicting premises, adaptive continuity checks, and per-beat **"Retry from here"** SQLite checkpoints), anti-repetition + CJK leakage guardrails, and a **Cancel Generation** button to stop AI generation mid-process while keeping partial text, then click **`Next: Narrator`**.
    - **Step 2 — Narrator (Live!)**:
      - **Auto-Remembered Settings**: Your preferred TTS engine, voice, reading speed, and options are saved globally and pre-filled automatically on every new or resumed project.
      - **VieNeu-TTS Default & On-Demand Download/Replace**: **VieNeu-TTS** (`48 kHz` ONNX/CPU, 25 Vietnamese voices, default `Hải Đăng`) is selected by default alongside **Piper TTS** (`Ready · Offline` / `Downloads on First Use`), with **Valtec-TTS** and **Vbee TTS** (`Coming Soon`), all managed by a Single-Model RAM Manager. Model weights download automatically on first use with live progress and can be replaced or re-downloaded anytime inside the app with zero terminal commands.
-     - **Hear Sample, Chunked Synthesis & Cancel**: Preview a 15-word Vietnamese sample before clicking **`Confirm & Generate Narration`**, which synthesizes long-form stories (30–45 min safe) sentence-by-sentence to disk with live SSE progress, a **Cancel** button during active generation, and Under-the-Hood diagnostics.
+     - **Hear Sample, Custom Warm Audio Player & Cancel**: Preview a 15-word Vietnamese sample with the built-in warm audio player before clicking **`Confirm & Generate Narration`**, which synthesizes long-form stories (30–45 min safe) sentence-by-sentence to disk with live SSE progress, a **Cancel** button during active generation, and Under-the-Hood diagnostics.
 
 ![LoopTalr Step 2 Narrator](screenshots/narrator.png)
 

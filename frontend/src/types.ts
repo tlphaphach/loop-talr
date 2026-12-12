@@ -14,6 +14,7 @@ export interface Project {
   prompt_text: string;
   story_text: string;
   word_count: number;
+  target_words: number;
   llm_model: string | null;
   prompt_tokens: number;
   completion_tokens: number;
@@ -37,6 +38,7 @@ export interface ProjectUpdatePayload {
   story_source?: StorySource;
   prompt_text?: string;
   story_text?: string;
+  target_words?: number;
   tts_engine?: string | null;
   tts_voice?: string | null;
   tts_speed?: number;
@@ -92,6 +94,26 @@ export interface StoryTranscribeResponse {
   model: string;
 }
 
+export interface StoryOutlineBeat {
+  index: number;
+  summary: string;
+}
+
+export interface StoryMemoryCheckpoint {
+  scene_index: number;
+  beat_summary: string;
+  scene_summary: string;
+  word_count: number;
+}
+
+export interface StoryMemoryResponse {
+  project_id: string;
+  genre_mode: string;
+  narrative_bridge: string;
+  outline: StoryOutlineBeat[];
+  checkpoints: StoryMemoryCheckpoint[];
+}
+
 export type StoryStreamEvent =
   | {
       type: "status";
@@ -100,6 +122,19 @@ export type StoryStreamEvent =
       message_en: string;
       message_vi: string;
       trace_id?: string;
+      active_beat?: number;
+    }
+  | {
+      type: "outline";
+      beats: StoryOutlineBeat[];
+      narrative_bridge?: string;
+    }
+  | {
+      type: "scene_replace";
+      scene_index: number;
+      text: string;
+      full_text: string;
+      word_count: number;
     }
   | {
       type: "chunk";

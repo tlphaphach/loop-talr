@@ -37,8 +37,11 @@ class AutoLLMProvider:
         prompt: str,
         *,
         length: str = "medium",
+        target_words: int | None = None,
         model: str | None = None,
-        max_words: int = 5000,
+        max_words: int = 0,
+        memory_store: Any | None = None,
+        resume_from_scene: int | None = None,
     ) -> AsyncIterator[LLMChunk]:
         if self.backend_mode == "ollama":
             target = self.ollama_provider
@@ -50,8 +53,11 @@ class AutoLLMProvider:
         async for chunk in target.generate_story_stream(
             prompt,
             length=length,
+            target_words=target_words,
             model=model,
             max_words=max_words,
+            memory_store=memory_store,
+            resume_from_scene=resume_from_scene,
         ):
             yield chunk
 

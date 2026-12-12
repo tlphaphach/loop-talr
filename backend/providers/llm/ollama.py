@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import AsyncIterator
+from typing import Any, AsyncIterator
 
 import httpx
 
 from backend.core.errors import AppError
-from backend.providers.llm.base import LLMChunk, build_vietnamese_story_prompt, stream_with_length_enforcement
+from backend.providers.llm.base import (
+    LLMChunk,
+    SamplingConfig,
+    build_vietnamese_story_prompt,
+    stream_outline_guided_story,
+)
 
 logger = logging.getLogger("looptalr.llm.ollama")
 
@@ -91,13 +96,27 @@ class OllamaLLMProvider:
         target_model: str,
         messages: list[dict[str, str]],
         max_tokens: int,
+        sampling: SamplingConfig | None = None,
     ) -> AsyncIterator[LLMChunk]:
-        payload = {
+        cfg = sampling or SamplingConfig.for_scene()
+        payload: dict[str, Any] = {
             "model": target_model,
             "stream": True,
-            "options": {"num_ctx": 8192, "num_predict": max_tokens},
+            "options": {
+                "num_ctx": 8192,
+                "num_predict": max_tokens,
+                "temperature": cfg.temperature,
+                "top_p": cfg.top_p,
+                "min_p": cfg.min_p,
+                "repeat_penalty": max(cfg.repeat_penalty, 1.07),
+                "repeat_last_n": cfg.repeat_last_n,
+                "presence_penalty": cfg.presence_penalty,
+                "frequency_penalty": cfg.frequency_penalty,
+            },
             "messages": messages,
         }
+        if cfg.json_mode:
+            payload["format"] = "json"
 
         timeout = httpx.Timeout(connect=5.0, read=120.0, write=10.0, pool=5.0)
         prompt_tokens = 0
@@ -151,8 +170,11 @@ class OllamaLLMProvider:
         prompt: str,
         *,
         length: str = "medium",
+        target_words: int | None = None,
         model: str | None = None,
-        max_words: int = 5000,
+        max_words: int = 0,
+        memory_store: Any | None = None,
+        resume_from_scene: int | None = None,
     ) -> AsyncIterator[LLMChunk]:
         target_model = model or self.default_model
 
@@ -162,12 +184,17 @@ class OllamaLLMProvider:
                 yield status_chunk
 
         try:
-            async for chunk in stream_with_length_enforcement(
+            async for chunk in stream_outline_guided_story(
                 prompt,
                 length=length,
+                target_words=target_words,
                 model_name=target_model,
                 max_words=max_words,
-                stream_once_fn=lambda msgs, max_toks: self._stream_chat_once(target_model, msgs, max_toks),
+                memory_store=memory_store,
+                resume_from_scene=resume_from_scene,
+                stream_once_fn=lambda msgs, max_toks, cfg: self._stream_chat_once(
+                    target_model, msgs, max_toks, cfg
+                ),
             ):
                 yield chunk
         except AppError:

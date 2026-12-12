@@ -14,7 +14,7 @@ import httpx
 import psutil
 
 from backend.core.errors import AppError
-from backend.providers.llm.base import LLMChunk, stream_with_length_enforcement
+from backend.providers.llm.base import LLMChunk, SamplingConfig, stream_outline_guided_story
 from backend.providers.llm.downloads import (
     download_file_resumable,
     extract_llama_archive,
@@ -24,7 +24,7 @@ from backend.providers.llm.downloads import (
 
 logger = logging.getLogger("looptalr.llm.llama_server")
 
-MIN_DOWNLOAD_DISK_MB = 2560.0
+MIN_DOWNLOAD_DISK_MB = 6144.0
 STARTUP_TIMEOUT_SEC = 60.0
 
 
@@ -43,10 +43,10 @@ class ManagedLlamaServerProvider:
         data_dir: Path,
         *,
         release_tag: str = "latest",
-        model_filename: str = "qwen2.5-3b-instruct-q4_k_m.gguf",
-        model_url: str = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
+        model_filename: str = "gemma-4-E4B-it-Q4_K_M.gguf",
+        model_url: str = "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
         idle_timeout_sec: int = 300,
-        default_model: str = "qwen2.5:3b",
+        default_model: str = "gemma-4-e4b",
     ) -> None:
         self.data_dir = Path(data_dir)
         self.release_tag = release_tag
@@ -58,12 +58,22 @@ class ManagedLlamaServerProvider:
         self.runtime_dir = self.data_dir / "bin" / "llama-server"
         self.models_dir = self.data_dir / "models" / "llm"
         self.model_path = self.models_dir / self.model_filename
+        self._stderr_log_path = self.data_dir / "logs" / "llama-server.log"
 
         self._process: subprocess.Popen[bytes] | None = None
+        self._stderr_file: Any = None
         self._port: int | None = None
         self._idle_task: asyncio.Task[None] | None = None
         self._last_used_at: float = 0.0
         self._lifecycle_lock = asyncio.Lock()
+
+    def _close_stderr_file(self) -> None:
+        if self._stderr_file is not None:
+            try:
+                self._stderr_file.close()
+            except Exception:
+                pass
+            self._stderr_file = None
 
     def _read_manifest(self) -> dict[str, Any]:
         manifest_path = self.runtime_dir / "manifest.json"
@@ -115,8 +125,8 @@ class ManagedLlamaServerProvider:
                 status_code=507,
                 message_en=f"Free disk space is too low ({free_mb:.0f} MB < {MIN_DOWNLOAD_DISK_MB:.0f} MB) for initial AI setup.",
                 message_vi=f"Dung lượng ổ đĩa trống quá thấp ({free_mb:.0f} MB < {MIN_DOWNLOAD_DISK_MB:.0f} MB) để tải AI.",
-                suggestion_en="Free up at least 2.5 GB of disk space or switch to Paste Pre-written Story.",
-                suggestion_vi="Hãy giải phóng ít nhất 2,5 GB dung lượng hoặc chuyển sang chế độ Dán Truyện.",
+                suggestion_en="Free up at least 6 GB of disk space or switch to Paste Pre-written Story.",
+                suggestion_vi="Hãy giải phóng ít nhất 6 GB dung lượng hoặc chuyển sang chế độ Dán Truyện.",
             )
 
     def _cancel_idle_timer(self) -> None:
@@ -152,6 +162,7 @@ class ManagedLlamaServerProvider:
             self._process = None
             self._port = None
             if proc is None:
+                self._close_stderr_file()
                 return
             if proc.poll() is None:
                 try:
@@ -163,6 +174,7 @@ class ManagedLlamaServerProvider:
                         await asyncio.to_thread(proc.wait, 3)
                     except Exception:
                         pass
+            self._close_stderr_file()
             logger.info("Managed llama-server unloaded")
 
     async def _download_runtime(
@@ -249,7 +261,18 @@ class ManagedLlamaServerProvider:
                 on_progress=_on_progress,
             )
 
+    def _resolve_context_size(self) -> int:
+        try:
+            avail_bytes = psutil.virtual_memory().available
+            return 12288 if avail_bytes > 8 * 1024 * 1024 * 1024 else 8192
+        except Exception:
+            return 8192
+
     def _spawn_process(self, binary_path: Path, port: int) -> subprocess.Popen[bytes]:
+        self._close_stderr_file()
+        self._stderr_log_path.parent.mkdir(parents=True, exist_ok=True)
+        self._stderr_file = open(self._stderr_log_path, "wb")
+        ctx_size = self._resolve_context_size()
         cmd = [
             str(binary_path),
             "-m",
@@ -259,13 +282,18 @@ class ManagedLlamaServerProvider:
             "--port",
             str(port),
             "-c",
-            "8192",
+            str(ctx_size),
+            "--cache-type-k",
+            "q8_0",
+            "--cache-type-v",
+            "q8_0",
+            "--jinja",
             "-ngl",
             "auto",
         ]
         kwargs: dict[str, Any] = {
             "stdout": subprocess.DEVNULL,
-            "stderr": subprocess.PIPE,
+            "stderr": self._stderr_file,
             "cwd": str(binary_path.parent),
         }
         if sys.platform == "win32":
@@ -316,9 +344,10 @@ class ManagedLlamaServerProvider:
                         await asyncio.to_thread(proc.wait, 3)
                     except Exception:
                         proc.kill()
-                elif proc.stderr is not None:
+                self._close_stderr_file()
+                if self._stderr_log_path.is_file():
                     try:
-                        stderr_tail = proc.stderr.read().decode("utf-8", errors="ignore")[-400:]
+                        stderr_tail = self._stderr_log_path.read_bytes()[-400:].decode("utf-8", errors="ignore")
                     except Exception:
                         pass
 
@@ -380,8 +409,8 @@ class ManagedLlamaServerProvider:
                 LLMChunk(
                     stage="downloading_model",
                     progress=15.0,
-                    message_en="Downloading Vietnamese story model (~1.93 GB)...",
-                    message_vi="Đang tải mô hình viết truyện tiếng Việt (~1,93 GB)...",
+                    message_en="Downloading Vietnamese story model (~4.98 GB)...",
+                    message_vi="Đang tải mô hình viết truyện tiếng Việt (~4,98 GB)...",
                 )
             )
             await self._download_model(queue)
@@ -403,14 +432,31 @@ class ManagedLlamaServerProvider:
         target_model: str,
         messages: list[dict[str, str]],
         max_tokens: int,
+        sampling: SamplingConfig | None = None,
     ) -> AsyncIterator[LLMChunk]:
-        payload = {
+        cfg = sampling or SamplingConfig.for_scene()
+        payload: dict[str, Any] = {
             "model": target_model,
             "stream": True,
             "stream_options": {"include_usage": True},
             "max_tokens": max_tokens,
+            "temperature": cfg.temperature,
+            "top_p": cfg.top_p,
+            "min_p": cfg.min_p,
+            "repeat_penalty": cfg.repeat_penalty,
+            "repeat_last_n": cfg.repeat_last_n,
+            "presence_penalty": cfg.presence_penalty,
+            "frequency_penalty": cfg.frequency_penalty,
+            "dry_multiplier": cfg.dry_multiplier,
+            "dry_base": cfg.dry_base,
+            "dry_allowed_length": cfg.dry_allowed_length,
+            "dry_penalty_last_n": cfg.dry_penalty_last_n,
+            "cache_prompt": True,
+            "chat_template_kwargs": {"enable_thinking": cfg.enable_thinking},
             "messages": messages,
         }
+        if cfg.json_mode:
+            payload["response_format"] = {"type": "json_object"}
 
         timeout = httpx.Timeout(connect=5.0, read=120.0, write=10.0, pool=5.0)
         prompt_tokens = 0
@@ -467,8 +513,11 @@ class ManagedLlamaServerProvider:
         prompt: str,
         *,
         length: str = "medium",
+        target_words: int | None = None,
         model: str | None = None,
-        max_words: int = 5000,
+        max_words: int = 0,
+        memory_store: Any | None = None,
+        resume_from_scene: int | None = None,
     ) -> AsyncIterator[LLMChunk]:
         target_model = model or self.default_model
 
@@ -496,12 +545,17 @@ class ManagedLlamaServerProvider:
         )
 
         try:
-            async for chunk in stream_with_length_enforcement(
+            async for chunk in stream_outline_guided_story(
                 prompt,
                 length=length,
+                target_words=target_words,
                 model_name=target_model,
                 max_words=max_words,
-                stream_once_fn=lambda msgs, max_toks: self._stream_chat_once(port, target_model, msgs, max_toks),
+                memory_store=memory_store,
+                resume_from_scene=resume_from_scene,
+                stream_once_fn=lambda msgs, max_toks, cfg: self._stream_chat_once(
+                    port, target_model, msgs, max_toks, cfg
+                ),
             ):
                 yield chunk
         except AppError:

@@ -52,7 +52,7 @@ export function ErrorBanner({ error, onDismiss }: Props) {
           <button
             type="button"
             onClick={handleCopy}
-            className="min-h-[48px] px-4 rounded-xl bg-card border border-warm-border text-sm font-semibold text-ink hover:bg-card-warm inline-flex items-center gap-2 transition-colors"
+            className="min-h-[48px] px-4 rounded-xl bg-card border border-warm-border text-sm font-semibold text-ink hover:bg-hero inline-flex items-center gap-2 transition-colors"
           >
             {copied ? <Check className="w-4 h-4 text-periwinkle" /> : <Copy className="w-4 h-4" />}
             <span>{copied ? t("errors.copied") : t("errors.copyId")}</span>

@@ -248,7 +248,7 @@ export function RenderStep({
               <div key={item.id} className="py-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   {item.state === "done" ? (
-                    <span className="w-7 h-7 rounded-full bg-periwinkle-bg text-periwinkle-text flex items-center justify-center shrink-0">
+                    <span className="w-7 h-7 rounded-full bg-sage-bg border border-sage-border text-sage-text flex items-center justify-center shrink-0">
                       <Check className="w-4 h-4" />
                     </span>
                   ) : item.state === "in_progress" ? (
@@ -270,7 +270,7 @@ export function RenderStep({
                 <span
                   className={`px-3 py-1 rounded-full text-xs font-bold shrink-0 ${
                     item.state === "done"
-                      ? "bg-periwinkle-bg text-periwinkle-text"
+                      ? "bg-sage-bg text-sage-text border border-sage-border"
                       : item.state === "in_progress"
                       ? "bg-sunny text-ink"
                       : "bg-hero text-ink-muted"

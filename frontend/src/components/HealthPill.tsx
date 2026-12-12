@@ -40,14 +40,14 @@ export function HealthPill() {
   const status = health?.status ?? "warning";
   const pillStyle =
     status === "ok"
-      ? "bg-periwinkle-bg text-periwinkle-text"
+      ? "bg-sage-bg text-sage-text border border-sage-border"
       : status === "error"
-      ? "bg-coral-bg text-coral-text"
+      ? "bg-coral-bg text-coral-text border border-coral/30"
       : "bg-hero border border-hero-border text-ink";
 
   const dotStyle =
     status === "ok"
-      ? "bg-periwinkle"
+      ? "bg-sage"
       : status === "error"
       ? "bg-coral"
       : "bg-sunny-hover";
@@ -102,7 +102,7 @@ export function HealthPill() {
               </div>
               <div className="flex justify-between">
                 <span className="text-ink-muted">{t("health.ffmpeg")}</span>
-                <span className={`font-bold ${health.ffmpeg_ready ? "text-periwinkle-text" : "text-coral-text"}`}>
+                <span className={`font-bold ${health.ffmpeg_ready ? "text-sage-text" : "text-coral-text"}`}>
                   {health.ffmpeg_ready ? t("health.readyLabel") : t("health.missingLabel")}
                 </span>
               </div>

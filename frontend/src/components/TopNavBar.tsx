@@ -4,19 +4,18 @@ import { HealthPill } from "./HealthPill";
 
 interface Props {
   mode: "dashboard" | "wizard";
-  projectTitle?: string;
   saving?: boolean;
   onGoDashboard?: () => void;
   onNewProject?: () => void;
 }
 
-export function TopNavBar({ mode, projectTitle, saving, onGoDashboard, onNewProject }: Props) {
+export function TopNavBar({ mode, saving, onGoDashboard, onNewProject }: Props) {
   const { lang, setLang, t } = useI18n();
 
   return (
     <header className="sticky top-0 z-30 w-full bg-card border-b border-warm-border">
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-4 flex items-center justify-between gap-4">
-        {/* Left: 40x40px cosmic-navy squircle logo + bold LoopTalr wordmark */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4">
+        {/* Left: 40x40px cosmic-navy squircle logo + bold LoopTalr wordmark + Projects back */}
         <div className="flex items-center gap-3 sm:gap-4 shrink-0">
           <button
             type="button"
@@ -30,7 +29,7 @@ export function TopNavBar({ mode, projectTitle, saving, onGoDashboard, onNewProj
                 className="w-full h-full object-cover"
               />
             </div>
-            <span className="text-[26px] leading-tight font-bold tracking-tight text-ink">
+            <span className="text-2xl leading-tight font-bold tracking-tight text-ink">
               LoopTalr
             </span>
           </button>
@@ -41,7 +40,7 @@ export function TopNavBar({ mode, projectTitle, saving, onGoDashboard, onNewProj
               <button
                 type="button"
                 onClick={onGoDashboard}
-                className="min-h-[48px] px-4 rounded-xl bg-card hover:bg-hero border border-warm-border text-ink text-base font-bold inline-flex items-center gap-2 transition-colors shrink-0"
+                className="min-h-[44px] px-4 rounded-xl bg-card hover:bg-hero border border-warm-border text-ink text-sm sm:text-base font-bold inline-flex items-center gap-2 transition-colors shrink-0"
               >
                 <ArrowLeft className="w-4 h-4 text-ink-muted" />
                 <span>{t("app.projectsButton")}</span>
@@ -50,11 +49,10 @@ export function TopNavBar({ mode, projectTitle, saving, onGoDashboard, onNewProj
           )}
         </div>
 
-        {/* Center: Active project title + Auto-saved badge */}
-        {mode === "wizard" && projectTitle !== undefined && (
-          <div className="hidden lg:flex flex-1 justify-center items-center gap-3 min-w-0 px-2">
-            <span className="text-lg font-bold text-ink truncate max-w-[260px]">{projectTitle}</span>
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-periwinkle-bg text-periwinkle-text text-xs font-bold shrink-0">
+        {/* Right: Auto-saved pill (wizard), VI | EN toggle, HealthPill, + New Project */}
+        <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+          {mode === "wizard" && (
+            <span className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-sage-bg border border-sage-border text-sage-text text-xs font-bold shrink-0">
               {saving ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -67,11 +65,8 @@ export function TopNavBar({ mode, projectTitle, saving, onGoDashboard, onNewProj
                 </>
               )}
             </span>
-          </div>
-        )}
+          )}
 
-        {/* Right: VI | EN toggle, HealthPill, + New Project */}
-        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
           <div
             role="group"
             aria-label="Language toggle"
@@ -80,7 +75,7 @@ export function TopNavBar({ mode, projectTitle, saving, onGoDashboard, onNewProj
             <button
               type="button"
               onClick={() => setLang("vi")}
-              className={`min-h-[38px] px-3.5 rounded-full text-sm font-bold transition-colors ${
+              className={`min-h-[36px] px-3 rounded-full text-xs sm:text-sm font-bold transition-colors ${
                 lang === "vi" ? "bg-sunny text-ink" : "text-ink-muted hover:text-ink"
               }`}
             >
@@ -89,7 +84,7 @@ export function TopNavBar({ mode, projectTitle, saving, onGoDashboard, onNewProj
             <button
               type="button"
               onClick={() => setLang("en")}
-              className={`min-h-[38px] px-3.5 rounded-full text-sm font-bold transition-colors ${
+              className={`min-h-[36px] px-3 rounded-full text-xs sm:text-sm font-bold transition-colors ${
                 lang === "en" ? "bg-sunny text-ink" : "text-ink-muted hover:text-ink"
               }`}
             >
@@ -103,7 +98,7 @@ export function TopNavBar({ mode, projectTitle, saving, onGoDashboard, onNewProj
             <button
               type="button"
               onClick={onNewProject}
-              className="min-h-[48px] px-6 rounded-xl bg-sunny hover:bg-sunny-hover text-ink text-base font-bold inline-flex items-center justify-center shadow-sm active:scale-[0.98] transition-all"
+              className="min-h-[44px] px-5 rounded-xl bg-sunny hover:bg-sunny-hover text-ink text-sm sm:text-base font-bold inline-flex items-center justify-center shadow-sm active:scale-[0.98] transition-all"
             >
               {t("app.newProject")}
             </button>

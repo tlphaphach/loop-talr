@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import logging
+import subprocess
 import sys
 import tarfile
 import zipfile
@@ -100,6 +101,43 @@ def test_extract_llama_archive_zip_and_targz(tmp_path: Path) -> None:
     bin_mac = extract_llama_archive(tgz_path, target_mac, release_tag="b5000", variant="bin-macos-arm64")
     assert bin_mac.is_file()
     assert bin_mac.name == "llama-server"
+
+
+def test_managed_provider_gemma4_defaults_and_spawn_flags(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.providers.llm.llama_server import MIN_DOWNLOAD_DISK_MB
+
+    provider = ManagedLlamaServerProvider(data_dir=tmp_path)
+    assert provider.model_filename == "gemma-4-E4B-it-Q4_K_M.gguf"
+    assert "gemma-4-E4B-it-GGUF" in provider.model_url
+    assert provider.default_model == "gemma-4-e4b"
+    assert MIN_DOWNLOAD_DISK_MB == 6144.0
+
+    fake_bin = tmp_path / "llama-server.exe"
+    fake_bin.write_bytes(b"binary")
+    captured_cmd: list[str] = []
+    captured_kwargs: dict[str, Any] = {}
+
+    class _FakeProc:
+        pass
+
+    def _fake_popen(cmd, **kwargs):
+        captured_cmd.extend(cmd)
+        captured_kwargs.update(kwargs)
+        return _FakeProc()
+
+    monkeypatch.setattr(
+        "backend.providers.llm.llama_server.subprocess.Popen",
+        _fake_popen,
+    )
+    provider._spawn_process(fake_bin, 12345)
+    assert "--jinja" in captured_cmd
+    assert "--cache-type-k" in captured_cmd
+    assert "--cache-type-v" in captured_cmd
+    assert "q8_0" in captured_cmd
+    # stderr must be a log file handle, never subprocess.PIPE (which deadlocks on Windows)
+    assert captured_kwargs["stderr"] is not subprocess.PIPE
+    assert (tmp_path / "logs" / "llama-server.log").is_file()
+    provider._close_stderr_file()
 
 
 @pytest.mark.asyncio

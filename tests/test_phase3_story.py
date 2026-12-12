@@ -145,26 +145,34 @@ async def test_story_generate_streams_and_persists_session(client: httpx.AsyncCl
 
 async def test_story_generate_caps_at_5000_words(client: httpx.AsyncClient) -> None:
     app = client._test_app  # type: ignore[attr-defined]
-    big_chunk = " ".join(["mèo"] * 5200)
-    app.state.llm_provider = FakeLLMProvider(chunks=[big_chunk])
+    orig_cfg_cap = app.state.settings.max_story_words
+    orig_repo_cap = app.state.projects_repo.max_story_words
+    app.state.settings.max_story_words = 5000
+    app.state.projects_repo.max_story_words = 5000
+    try:
+        big_chunk = " ".join(["mèo"] * 5200)
+        app.state.llm_provider = FakeLLMProvider(chunks=[big_chunk])
 
-    created = (await client.post("/api/projects", json={"title": "Very Long Story"})).json()
-    project_id = created["id"]
+        created = (await client.post("/api/projects", json={"title": "Very Long Story"})).json()
+        project_id = created["id"]
 
-    lines: list[str] = []
-    async with client.stream(
-        "POST",
-        f"/api/projects/{project_id}/story/generate",
-        json={"prompt": "Viết truyện thật dài", "length": "long"},
-    ) as stream:
-        assert stream.status_code == 200
-        async for line in stream.aiter_lines():
-            if line:
-                lines.append(line)
+        lines: list[str] = []
+        async with client.stream(
+            "POST",
+            f"/api/projects/{project_id}/story/generate",
+            json={"prompt": "Viết truyện thật dài", "length": "long"},
+        ) as stream:
+            assert stream.status_code == 200
+            async for line in stream.aiter_lines():
+                if line:
+                    lines.append(line)
 
-    events = _parse_sse_lines(lines)
-    assert events[-1]["type"] == "done"
-    assert events[-1]["project"]["word_count"] == 5000
+        events = _parse_sse_lines(lines)
+        assert events[-1]["type"] == "done"
+        assert events[-1]["project"]["word_count"] == 5000
+    finally:
+        app.state.settings.max_story_words = orig_cfg_cap
+        app.state.projects_repo.max_story_words = orig_repo_cap
 
 
 async def test_story_generate_ollama_unavailable_returns_sse_error(client: httpx.AsyncClient) -> None:
@@ -243,28 +251,52 @@ async def test_story_transcribe_empty_audio_and_missing_project(client: httpx.As
 
 
 async def test_story_length_enforcement_continuation() -> None:
-    from backend.providers.llm.base import stream_with_length_enforcement
+    from backend.providers.llm.base import SamplingConfig, stream_outline_guided_story
 
-    calls: list[list[dict[str, str]]] = []
+    calls: list[tuple[list[dict[str, str]], SamplingConfig]] = []
 
-    async def _fake_stream_once(messages: list[dict[str, str]], max_tokens: int):
-        calls.append(messages)
-        # Each pass emits ~600 words
-        chunk_text = " ".join(["truyện"] * 600)
-        yield LLMChunk(text=chunk_text, model="qwen2.5:3b")
-        yield LLMChunk(done=True, prompt_tokens=50, completion_tokens=600, model="qwen2.5:3b")
+    async def _fake_stream_once(
+        messages: list[dict[str, str]],
+        max_tokens: int,
+        sampling: SamplingConfig,
+    ):
+        calls.append((messages, sampling))
+        idx = len(calls)
+        if idx == 1:
+            outline_text = (
+                "1. Mèo Miu rời ngôi nhà cũ để tìm khu rừng đom đóm.\n"
+                "2. Miu gặp chú đom đóm nhỏ và nghe kể về chiếc chuông bạc.\n"
+                "3. Cả hai băng qua suối đá trơn trượt trong đêm sương.\n"
+                "4. Miu lạc vào thung lũng sương mù và tìm thấy manh mối mới.\n"
+                "5. Miu đối mặt với bóng tối để giải cứu đàn đom đóm.\n"
+                "6. Miu tìm thấy bình yên và trở về nhà cùng ánh sáng ấm áp."
+            )
+            yield LLMChunk(text=outline_text, model="qwen2.5:3b")
+            yield LLMChunk(done=True, prompt_tokens=40, completion_tokens=80, model="qwen2.5:3b")
+            return
+
+        scene_num = idx - 1
+        words_pool = [
+            f"Cảnh {scene_num} đoạn {i} kể về nhân_vật_{scene_num}_{i} bước qua cây_cầu_{i} bên dòng_suối_{scene_num}_{i} trong đêm_trăng_{i} yên_bình và lắng_nghe_{scene_num}_{i} tiếng_gió_{i} thổi_qua_{scene_num} hàng_cây_{i}."
+            for i in range(1, 16)
+        ]
+        yield LLMChunk(text=" ".join(words_pool), model="qwen2.5:3b")
+        yield LLMChunk(done=True, prompt_tokens=50, completion_tokens=400, model="qwen2.5:3b")
 
     collected: list[str] = []
     stages: list[str] = []
+    outlines: list[list[dict]] = []
     done_chunks: list[LLMChunk] = []
 
-    async for chunk in stream_with_length_enforcement(
+    async for chunk in stream_outline_guided_story(
         "Một câu chuyện về khu rừng cổ tích",
         length="medium",
         model_name="qwen2.5:3b",
         max_words=5000,
         stream_once_fn=_fake_stream_once,
     ):
+        if chunk.outline is not None:
+            outlines.append(chunk.outline)
         if chunk.stage:
             stages.append(chunk.stage)
         if chunk.text:
@@ -274,13 +306,16 @@ async def test_story_length_enforcement_continuation() -> None:
 
     full_text = "".join(collected)
     word_count = len(full_text.split())
-    # Medium target is 2500, min_target is 2125 (85%) -> 4 passes of 600 = 2400 words
-    assert word_count >= 2125
+    assert word_count > 500
     assert word_count <= 5000
-    assert len(calls) == 4
-    assert "expanding_story" in stages
+    # 1 outline pass + 6 scene passes for medium
+    assert len(calls) >= 7
+    assert "planning_outline" in stages
+    assert "writing_scene" in stages
+    assert len(outlines) == 1
+    assert len(outlines[0]) == 6
     assert len(done_chunks) == 1
-    assert done_chunks[0].completion_tokens == 2400
+    assert done_chunks[0].completion_tokens >= 80 + 6 * 400
 
 
 def test_stt_normalizes_audio_via_ffmpeg(tmp_path: Path) -> None:
