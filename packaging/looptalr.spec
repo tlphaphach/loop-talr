@@ -144,7 +144,7 @@ app = BUNDLE(
     bundle_identifier="com.looptalr.desktop",
     info_plist={
         "CFBundleDisplayName": "LoopTalr",
-        "CFBundleShortVersionString": "1.3.0",
+        "CFBundleShortVersionString": "1.3.1",
         "NSHighResolutionCapable": True,
         "NSPrincipalClass": "NSApplication",
         "NSMicrophoneUsageDescription": "LoopTalr uses your microphone for offline Vietnamese voice input.",
