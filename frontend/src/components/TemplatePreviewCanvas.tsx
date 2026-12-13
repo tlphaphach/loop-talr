@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, Play } from "lucide-react";
+import { Bell, Play, X } from "lucide-react";
 import { getStickerAssetUrl } from "../api/client";
 import { useI18n } from "../i18n/I18nContext";
 import type { FontFamily, StickerItem, VideoTemplateConfig } from "../types";
@@ -12,6 +12,7 @@ interface Props {
   selectedStickerId?: string | null;
   onSelectSticker?: (id: string | null) => void;
   onUpdateSticker?: (id: string, patch: Partial<StickerItem>) => void;
+  onDeleteSticker?: (sticker: StickerItem) => void;
 }
 
 const FONT_CSS_MAP: Record<FontFamily, string> = {
@@ -39,6 +40,7 @@ export function TemplatePreviewCanvas({
   selectedStickerId,
   onSelectSticker,
   onUpdateSticker,
+  onDeleteSticker,
 }: Props) {
   const { t } = useI18n();
   const [tab, setTab] = useState<"main" | "thumb">("main");
@@ -50,6 +52,25 @@ export function TemplatePreviewCanvas({
       setTab("main");
     }
   }, [thumbnailSrc, tab]);
+
+  useEffect(() => {
+    if (!selectedStickerId || !onDeleteSticker) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key !== "Delete" && ev.key !== "Backspace") return;
+      const target = ev.target as HTMLElement | null;
+      const tag = target?.tagName?.toUpperCase();
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
+        return;
+      }
+      const match = (config.stickers || []).find((s) => s.id === selectedStickerId);
+      if (match) {
+        ev.preventDefault();
+        onDeleteSticker(match);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedStickerId, onDeleteSticker, config.stickers]);
 
   useEffect(() => {
     if (config.subscribe_style !== "state_toggle") {
@@ -246,6 +267,22 @@ export function TemplatePreviewCanvas({
                         )
                       ) : null}
                     </div>
+
+                    {isSelected && onDeleteSticker && (
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteSticker(st);
+                        }}
+                        title={t("background.deleteSticker")}
+                        aria-label={t("background.deleteSticker")}
+                        className="absolute -top-2.5 -right-2.5 z-30 w-5 h-5 rounded-full bg-coral text-white border border-white flex items-center justify-center shadow hover:scale-110 transition-transform"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
 
                     {isSelected && onUpdateSticker && (
                       <div

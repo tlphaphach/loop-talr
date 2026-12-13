@@ -13,7 +13,7 @@ from pathlib import Path
 
 import uvicorn
 
-from backend.config import Settings
+from backend.config import Settings, get_bundle_root
 from backend.main import create_app
 
 
@@ -104,6 +104,15 @@ def _verify_tts_bundle_assets() -> bool:
             return False
     except ImportError:
         pass
+
+    try:
+        from PIL import ImageFont
+
+        font_path = get_bundle_root() / "assets" / "fonts" / "BeVietnamPro-Bold.ttf"
+        if font_path.is_file():
+            ImageFont.truetype(str(font_path), size=24).getbbox("LoopTalr")
+    except Exception:
+        return False
 
     return True
 

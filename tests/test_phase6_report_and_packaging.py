@@ -199,6 +199,10 @@ def test_macos_packaging_spec_and_dmg_script() -> None:
     assert "upx=not IS_DARWIN" in spec_text
     assert "webview.platforms.cocoa" in spec_text
     assert "NSPrincipalClass" in spec_text
+    assert "libharfbuzz" in spec_text
+
+    app_text = (root / "packaging" / "desktop_app.py").read_text(encoding="utf-8")
+    assert "ImageFont.truetype" in app_text
 
     dmg_bytes = (root / "packaging" / "build_macos_dmg.sh").read_bytes()
     assert b"\r\n" not in dmg_bytes

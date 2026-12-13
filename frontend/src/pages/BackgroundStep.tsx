@@ -19,6 +19,7 @@ import {
 import {
   ApiError,
   deleteBgm,
+  deleteStickerAsset,
   deleteThumbnail,
   getBackgroundInfo,
   resetDefaultBackground,
@@ -220,6 +221,21 @@ export function BackgroundStep({
     });
   };
 
+  const handleDeleteSticker = (st: StickerItem) => {
+    const remaining = (templateConfig.stickers || []).filter((s) => s.id !== st.id);
+    const next: VideoTemplateConfig = { ...templateConfig, stickers: remaining };
+    handleTemplateChange(next);
+    if (selectedStickerId === st.id) {
+      setSelectedStickerId(remaining[0]?.id ?? null);
+    }
+    if (st.asset_filename) {
+      const stillReferenced = remaining.some((s) => s.asset_filename === st.asset_filename);
+      if (!stillReferenced) {
+        void deleteStickerAsset(project.id, st.asset_filename).catch(() => {});
+      }
+    }
+  };
+
   const handleThumbUpload = async (file: File | undefined) => {
     if (!file) return;
     setUploadingThumb(true);
@@ -375,6 +391,7 @@ export function BackgroundStep({
               selectedStickerId={selectedStickerId}
               onSelectSticker={setSelectedStickerId}
               onUpdateSticker={handleUpdateStickerFromCanvas}
+              onDeleteSticker={handleDeleteSticker}
             />
           ) : (
             <VideoFrame
@@ -511,6 +528,7 @@ export function BackgroundStep({
             selectedStickerId={selectedStickerId}
             onSelectSticker={setSelectedStickerId}
             onChange={handleTemplateChange}
+            onDeleteSticker={handleDeleteSticker}
             onError={(msg) => onError(msg)}
           />
 

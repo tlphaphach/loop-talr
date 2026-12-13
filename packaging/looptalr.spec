@@ -27,7 +27,7 @@ for _pkg in ("piper_tts", "vieneu", "vieneu_utils", "faster_whisper"):
         pass
 
 _extra_hidden = []
-for _native_pkg in ("sea_g2p", "faster_whisper", "ctranslate2", "onnxruntime", "av", "tokenizers"):
+for _native_pkg in ("PIL", "sea_g2p", "faster_whisper", "ctranslate2", "onnxruntime", "av", "tokenizers"):
     try:
         _d, _b, _h = collect_all(_native_pkg)
         datas += _d
@@ -83,6 +83,27 @@ a = Analysis(
     cipher=block_cipher,
     noarchive=False,
 )
+
+# On macOS, PyAV (av) bundles a libharfbuzz.0.dylib built without FreeType
+# (_hb_ft_font_create_referenced), which collides with Pillow's _imagingft.
+# Replace any av/libharfbuzz*.dylib entry with Pillow's FreeType-enabled copy.
+if IS_DARWIN:
+    try:
+        import PIL as _PIL
+
+        _pil_dylibs = Path(_PIL.__file__).resolve().parent / ".dylibs"
+        _pil_hb = next(_pil_dylibs.glob("libharfbuzz*.dylib"), None)
+        if _pil_hb and _pil_hb.is_file():
+            a.binaries = [
+                (
+                    dest,
+                    str(_pil_hb) if ("libharfbuzz" in Path(dest).name and "av" in dest) else src,
+                    kind,
+                )
+                for dest, src, kind in a.binaries
+            ]
+    except Exception:
+        pass
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 

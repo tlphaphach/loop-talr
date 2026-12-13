@@ -10,6 +10,7 @@ import {
   Sparkles,
   Trash2,
   Type,
+  X,
 } from "lucide-react";
 import {
   applyBrandPreset,
@@ -61,6 +62,7 @@ interface Props {
   selectedStickerId: string | null;
   onSelectSticker: (id: string | null) => void;
   onChange: (next: VideoTemplateConfig) => void;
+  onDeleteSticker?: (sticker: StickerItem) => void;
   onError?: (msg: string) => void;
 }
 
@@ -82,6 +84,7 @@ export function TemplateControlsPanel({
   selectedStickerId,
   onSelectSticker,
   onChange,
+  onDeleteSticker: onDeleteStickerProp,
   onError,
 }: Props) {
   const { t } = useI18n();
@@ -189,6 +192,10 @@ export function TemplateControlsPanel({
   };
 
   const handleDeleteSticker = async (st: StickerItem) => {
+    if (onDeleteStickerProp) {
+      onDeleteStickerProp(st);
+      return;
+    }
     const remaining = stickers.filter((s) => s.id !== st.id);
     update({ stickers: remaining });
     if (selectedStickerId === st.id) {
@@ -416,18 +423,34 @@ export function TemplateControlsPanel({
                       ? (st.text || t("background.stickerDefaultText")).slice(0, 18)
                       : `${st.kind.toUpperCase()} #${idx + 1}`;
                   return (
-                    <button
+                    <div
                       key={st.id}
-                      type="button"
-                      onClick={() => onSelectSticker(st.id)}
-                      className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+                      className={`inline-flex items-center rounded-xl border text-xs font-bold transition-colors ${
                         active
                           ? "bg-sunny border-ink/20 text-ink shadow-sm"
                           : "bg-canvas border-warm-border text-ink-muted hover:text-ink"
                       }`}
                     >
-                      <span>{label}</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => onSelectSticker(st.id)}
+                        className="pl-2.5 pr-1.5 py-1.5"
+                      >
+                        {label}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDeleteSticker(st);
+                        }}
+                        title={t("background.deleteSticker")}
+                        aria-label={t("background.deleteSticker")}
+                        className="pr-2 py-1.5 text-ink-muted hover:text-coral-text"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
                   );
                 })}
               </div>
