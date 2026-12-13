@@ -6,12 +6,20 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-from backend.schemas import VideoTemplateConfig
+from backend.schemas import StickerItem, VideoTemplateConfig
 
 CANVAS_W = 1920
 CANVAS_H = 1080
 THUMB_W = 1280
 THUMB_H = 720
+
+FONT_FILES: dict[str, str] = {
+    "baloo2": "Baloo2-ExtraBold.ttf",
+    "be_vietnam_pro": "BeVietnamPro-Bold.ttf",
+    "nunito": "Nunito-Black.ttf",
+    "patrick_hand": "PatrickHand-Regular.ttf",
+    "playfair": "PlayfairDisplay-Bold.ttf",
+}
 
 _FONT_CANDIDATES = (
     Path("C:/Windows/Fonts/segoeuib.ttf"),
@@ -22,12 +30,16 @@ _FONT_CANDIDATES = (
 )
 
 
-def resolve_font_path(assets_dir: Path | None = None) -> Path | None:
-    """Resolve a Vietnamese-capable bold TTF font, preferring the bundled asset."""
+def resolve_font_path(assets_dir: Path | None = None, font_family: str = "be_vietnam_pro") -> Path | None:
+    """Resolve a Vietnamese-capable TTF font, preferring bundled assets."""
     if assets_dir:
-        bundled = assets_dir / "fonts" / "BeVietnamPro-Bold.ttf"
-        if bundled.exists() and bundled.is_file():
-            return bundled
+        preferred = FONT_FILES.get(font_family, "BeVietnamPro-Bold.ttf")
+        candidate = assets_dir / "fonts" / preferred
+        if candidate.exists() and candidate.is_file():
+            return candidate
+        fallback = assets_dir / "fonts" / "BeVietnamPro-Bold.ttf"
+        if fallback.exists() and fallback.is_file():
+            return fallback
     for candidate in _FONT_CANDIDATES:
         if candidate.exists() and candidate.is_file():
             return candidate
@@ -444,3 +456,163 @@ def render_thumbnail_images(
             intro_1920.save(intro_1920_path, format="PNG")
 
     return src_w, src_h
+
+
+def _wrap_multiline_text(
+    draw: ImageDraw.ImageDraw,
+    raw_text: str,
+    font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
+    max_w: int,
+) -> list[str]:
+    lines: list[str] = []
+    for para in raw_text.splitlines() or [""]:
+        words = para.split()
+        if not words:
+            lines.append("")
+            continue
+        cur = words[0]
+        for word in words[1:]:
+            trial = f"{cur} {word}"
+            bbox = draw.textbbox((0, 0), trial, font=font)
+            if (bbox[2] - bbox[0]) <= max_w:
+                cur = trial
+            else:
+                lines.append(cur)
+                cur = word
+        lines.append(cur)
+    return lines or [""]
+
+
+def _apply_sticker_transforms(
+    sticker_img: Image.Image,
+    mirror: bool,
+    rotation: float,
+    opacity: float,
+) -> Image.Image:
+    out = sticker_img
+    if mirror:
+        out = ImageOps.mirror(out)
+    if abs(rotation) > 0.1:
+        out = out.rotate(-rotation, expand=True, resample=Image.Resampling.BICUBIC)
+    if opacity < 0.999:
+        r, g, b, a = out.split()
+        a = a.point(lambda p: int(round(p * max(0.05, min(1.0, opacity)))))
+        out = Image.merge("RGBA", (r, g, b, a))
+    return out
+
+
+def _render_text_sticker_surface(
+    st: StickerItem,
+    assets_dir: Path | None,
+    canvas_w: int,
+) -> Image.Image | None:
+    content = (st.text or "").strip()
+    if not content:
+        return None
+
+    target_w = max(80, int(round(canvas_w * (st.width_pct / 100.0))))
+    font_path = resolve_font_path(assets_dir, st.font_family)
+    pad_x = max(20, int(round(st.font_size * 0.65)))
+    pad_y = max(14, int(round(st.font_size * 0.42)))
+    inner_max_w = max(48, target_w - 2 * pad_x)
+
+    probe = ImageDraw.Draw(Image.new("RGBA", (4, 4)))
+    font = _load_font(font_path, st.font_size)
+    lines = _wrap_multiline_text(probe, content, font, inner_max_w)
+    text_w, text_h = _measure_lines(probe, lines, font, 0)
+
+    # Shrink slightly only if a single unbroken word is wider than inner_max_w
+    if text_w > inner_max_w:
+        for sz in range(st.font_size - 2, 16, -2):
+            f_try = _load_font(font_path, sz)
+            l_try = _wrap_multiline_text(probe, content, f_try, inner_max_w)
+            tw, th = _measure_lines(probe, l_try, f_try, 0)
+            font, lines, text_w, text_h = f_try, l_try, tw, th
+            if tw <= inner_max_w:
+                break
+
+    box_w = max(target_w, text_w + 2 * pad_x) if st.shape != "none" else max(40, text_w + 16)
+    box_h = text_h + 2 * pad_y if st.shape != "none" else max(30, text_h + 16)
+    if st.shape == "circle":
+        side = max(box_w, box_h)
+        box_w = side
+        box_h = side
+
+    surf = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(surf)
+
+    if st.shape != "none":
+        bg_rgba = _parse_hex_rgba(st.sticker_color, 255, (201, 166, 172))
+        if st.shape == "pill":
+            radius = box_h // 2
+            draw.rounded_rectangle([0, 0, box_w - 1, box_h - 1], radius=radius, fill=bg_rgba)
+        elif st.shape == "rounded_rect":
+            radius = min(28, box_h // 3)
+            draw.rounded_rectangle([0, 0, box_w - 1, box_h - 1], radius=radius, fill=bg_rgba)
+        elif st.shape == "circle":
+            draw.ellipse([0, 0, box_w - 1, box_h - 1], fill=bg_rgba)
+
+    text_rgba = _parse_hex_rgba(st.text_color, 255, (92, 22, 36))
+    line_gap = max(6, int(getattr(font, "size", 32) * 0.2))
+    cur_y = (box_h - text_h) // 2
+    for line in lines:
+        bbox = draw.textbbox((0, 0), line, font=font)
+        lw = max(0, bbox[2] - bbox[0])
+        lh = max(0, bbox[3] - bbox[1])
+        lx = (box_w - lw) // 2 - bbox[0]
+        draw.text((lx, cur_y - bbox[1]), line, font=font, fill=text_rgba)
+        cur_y += lh + line_gap
+
+    return _apply_sticker_transforms(surf, st.mirror, st.rotation, st.opacity)
+
+
+def render_static_stickers_png(
+    stickers: list[StickerItem],
+    stickers_dir: Path | None,
+    out_path: Path,
+    assets_dir: Path | None = None,
+    canvas_w: int = CANVAS_W,
+    canvas_h: int = CANVAS_H,
+) -> Path | None:
+    """Composite all static text & image stickers onto a single 1920x1080 RGBA PNG."""
+    static_items = [s for s in stickers if s.kind in ("text", "image")]
+    if not static_items:
+        return None
+
+    canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+    rendered_any = False
+
+    for st in static_items:
+        surf: Image.Image | None = None
+        if st.kind == "text":
+            surf = _render_text_sticker_surface(st, assets_dir, canvas_w)
+        elif st.kind == "image" and st.asset_filename and stickers_dir:
+            asset_path = stickers_dir / Path(st.asset_filename).name
+            if asset_path.exists() and asset_path.is_file():
+                with Image.open(asset_path) as raw:
+                    img = ImageOps.exif_transpose(raw).convert("RGBA")
+                    target_w = max(32, int(round(canvas_w * (st.width_pct / 100.0))))
+                    ratio = target_w / max(1, img.width)
+                    target_h = max(16, int(round(img.height * ratio)))
+                    img = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+                    surf = _apply_sticker_transforms(img, st.mirror, st.rotation, st.opacity)
+
+        if surf is None:
+            continue
+
+        cx = int(round(canvas_w * (st.x_pct / 100.0)))
+        cy = int(round(canvas_h * (st.y_pct / 100.0)))
+        paste_x = cx - surf.width // 2
+        paste_y = cy - surf.height // 2
+
+        layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+        layer.paste(surf, (paste_x, paste_y), surf)
+        canvas = Image.alpha_composite(canvas, layer)
+        rendered_any = True
+
+    if not rendered_any:
+        return None
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(out_path, format="PNG")
+    return out_path

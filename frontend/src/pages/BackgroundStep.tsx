@@ -37,6 +37,7 @@ import type {
   ExportPreset,
   Project,
   ProjectUpdatePayload,
+  StickerItem,
   ThumbnailInfo,
   VideoTemplateConfig,
 } from "../types";
@@ -80,6 +81,9 @@ export function BackgroundStep({
     ...DEFAULT_VIDEO_TEMPLATE,
     ...(project.video_template || {}),
   });
+  const [selectedStickerId, setSelectedStickerId] = useState<string | null>(
+    () => project.video_template?.stickers?.[0]?.id ?? null,
+  );
   const [thumbInfo, setThumbInfo] = useState<ThumbnailInfo | null>(null);
   const [bgmInfo, setBgmInfo] = useState<BgmInfo | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -103,7 +107,29 @@ export function BackgroundStep({
           setThumbInfo(info.thumbnail ?? null);
           setBgmInfo(info.bgm ?? null);
           if (info.video_template) {
-            setTemplateConfig({ ...DEFAULT_VIDEO_TEMPLATE, ...info.video_template });
+            const merged: VideoTemplateConfig = { ...DEFAULT_VIDEO_TEMPLATE, ...info.video_template };
+            if ((!merged.stickers || merged.stickers.length === 0) && merged.channel_name?.trim()) {
+              merged.stickers = [
+                {
+                  id: `stk_migrated_${Date.now()}`,
+                  kind: "text",
+                  x_pct: 17,
+                  y_pct: 12,
+                  width_pct: 20,
+                  opacity: 1,
+                  rotation: 0,
+                  mirror: false,
+                  text: merged.channel_name.trim(),
+                  font_size: merged.channel_font_size || 38,
+                  font_family: "baloo2",
+                  text_color: merged.channel_text_color || "#5C1624",
+                  shape: "pill",
+                  sticker_color: "#C9A6AC",
+                },
+              ];
+            }
+            setTemplateConfig(merged);
+            setSelectedStickerId((prev) => prev ?? merged.stickers?.[0]?.id ?? null);
           }
         }
       } catch (err) {
@@ -176,6 +202,22 @@ export function BackgroundStep({
           : {}),
       });
     }, 350);
+  };
+
+  const handleUpdateStickerFromCanvas = (id: string, patch: Partial<StickerItem>) => {
+    setTemplateConfig((prev) => {
+      const next: VideoTemplateConfig = {
+        ...prev,
+        stickers: (prev.stickers || []).map((s) => (s.id === id ? { ...s, ...patch } : s)),
+      };
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = window.setTimeout(() => {
+        void onUpdateProject({ video_template: next });
+      }, 350);
+      return next;
+    });
   };
 
   const handleThumbUpload = async (file: File | undefined) => {
@@ -326,9 +368,13 @@ export function BackgroundStep({
             </div>
           ) : templateConfig.enabled || thumbPreviewUrl ? (
             <TemplatePreviewCanvas
+              projectId={project.id}
               videoSrc={previewUrl}
               thumbnailSrc={thumbPreviewUrl}
               config={templateConfig}
+              selectedStickerId={selectedStickerId}
+              onSelectSticker={setSelectedStickerId}
+              onUpdateSticker={handleUpdateStickerFromCanvas}
             />
           ) : (
             <VideoFrame
@@ -459,7 +505,14 @@ export function BackgroundStep({
           </section>
 
           {/* YouTube Video Template Controls */}
-          <TemplateControlsPanel config={templateConfig} onChange={handleTemplateChange} />
+          <TemplateControlsPanel
+            projectId={project.id}
+            config={templateConfig}
+            selectedStickerId={selectedStickerId}
+            onSelectSticker={setSelectedStickerId}
+            onChange={handleTemplateChange}
+            onError={(msg) => onError(msg)}
+          />
 
           {/* Thumbnail Intro (1-10s) & 1280x720 Export */}
           <section className="bg-card border border-warm-border rounded-2xl p-6 shadow-soft space-y-4">

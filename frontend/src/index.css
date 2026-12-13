@@ -2,6 +2,37 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: "LoopTalrBaloo2";
+  src: url("/api/fonts/Baloo2-ExtraBold.ttf") format("truetype");
+  font-weight: 700 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "LoopTalrBeVietnamPro";
+  src: url("/api/fonts/BeVietnamPro-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "LoopTalrNunito";
+  src: url("/api/fonts/Nunito-Black.ttf") format("truetype");
+  font-weight: 800 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "LoopTalrPatrickHand";
+  src: url("/api/fonts/PatrickHand-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "LoopTalrPlayfair";
+  src: url("/api/fonts/PlayfairDisplay-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
 @layer base {
   html {
     font-size: 16px;

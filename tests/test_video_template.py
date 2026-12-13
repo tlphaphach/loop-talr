@@ -14,10 +14,11 @@ from PIL import Image
 
 from backend.providers.video.template_overlay import (
     render_channel_overlay_png,
+    render_static_stickers_png,
     render_subscribe_animation,
     render_thumbnail_images,
 )
-from backend.schemas import VideoTemplateConfig
+from backend.schemas import StickerItem, VideoTemplateConfig
 
 
 def _create_tone_wav(
@@ -398,3 +399,133 @@ async def test_channel_presets_persistence(client: httpx.AsyncClient) -> None:
     get_resp = await client.get("/api/preferences/channel_presets")
     assert get_resp.status_code == 200
     assert get_resp.json()["value"][0]["channel_name"] == "Milky không muốn đi làm"
+
+
+def test_unified_sticker_pillow_shapes_fonts_and_transforms(tmp_path: Path) -> None:
+    assets_dir = Path(__file__).resolve().parents[1] / "assets"
+    stickers_dir = tmp_path / "stickers"
+    stickers_dir.mkdir(parents=True, exist_ok=True)
+
+    # Default StickerItem properties: width_pct = 20.0 (1/5 canvas), opacity = 1.0, rotation = 0.0, mirror = False
+    default_st = StickerItem(id="s0", kind="text", text="MÂY MÂY AUDIO")
+    assert default_st.width_pct == 20.0
+    assert default_st.opacity == 1.0
+    assert default_st.rotation == 0.0
+    assert default_st.mirror is False
+
+    # Transparent PNG image sticker
+    cat_png = stickers_dir / "cat.png"
+    img = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    for x in range(40, 160):
+        for y in range(40, 160):
+            img.putpixel((x, y), (255, 120, 160, 255))
+    img.save(cat_png, format="PNG")
+
+    stickers = [
+        StickerItem(id="s1", kind="text", x_pct=17, y_pct=12, text="MÂY MÂY AUDIO", font_family="baloo2", shape="pill"),
+        StickerItem(id="s2", kind="text", x_pct=83, y_pct=12, text="CHÚC NGHE VUI VẺ", font_family="nunito", shape="rounded_rect"),
+        StickerItem(id="s3", kind="text", x_pct=17, y_pct=50, text="LIKE & SUB", font_family="patrick_hand", shape="circle", rotation=15, opacity=0.85),
+        StickerItem(id="s4", kind="text", x_pct=83, y_pct=50, text="TRUYỆN ĐÊM", font_family="playfair", shape="none"),
+        StickerItem(id="s5", kind="image", x_pct=17, y_pct=82, asset_filename="cat.png", mirror=True, rotation=-10, opacity=0.9),
+    ]
+    out_png = render_static_stickers_png(stickers, stickers_dir, tmp_path / "static_stickers.png", assets_dir=assets_dir)
+    assert out_png is not None and out_png.exists()
+    with Image.open(out_png) as composed:
+        assert composed.size == (1920, 1080)
+        assert composed.mode == "RGBA"
+        assert composed.getchannel("A").getbbox() is not None
+
+
+@pytest.mark.asyncio
+async def test_stickers_upload_solid_gif_render_and_brand_preset(
+    client: httpx.AsyncClient, tmp_path: Path
+) -> None:
+    app = client._test_app  # type: ignore[attr-defined]
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    created = (await client.post("/api/projects", json={"title": "Sticker Render Test"})).json()
+    pid = created["id"]
+
+    # Create 9:16 vertical background video + narration audio
+    bg_file = tmp_path / "vertical.mp4"
+    _create_test_mp4(ffmpeg_exe, bg_file, width=540, height=960, duration_sec=1.5)
+    assert (
+        await client.post(
+            f"/api/projects/{pid}/video/background",
+            files={"file": ("vertical.mp4", bg_file.read_bytes(), "video/mp4")},
+        )
+    ).status_code == 200
+
+    proj_dir = app.state.storage.ensure_project_dir(pid)  # type: ignore[attr-defined]
+    main_wav = proj_dir / "narration.wav"
+    _create_tone_wav(main_wav, duration_sec=2.0, freq_hz=440.0, amplitude=8000)
+    await client.patch(
+        f"/api/projects/{pid}",
+        json={"audio_path": str(main_wav), "audio_duration_sec": 2.0},
+    )
+
+    # Create & upload a transparent animated GIF sticker (2 frames)
+    gif_path = tmp_path / "anim.gif"
+    f1 = Image.new("RGBA", (120, 120), (0, 0, 0, 0))
+    f2 = Image.new("RGBA", (120, 120), (0, 0, 0, 0))
+    for x in range(20, 100):
+        for y in range(20, 100):
+            f1.putpixel((x, y), (255, 80, 120, 255))
+            f2.putpixel((x, y), (80, 180, 255, 255))
+    f1.save(gif_path, format="GIF", save_all=True, append_images=[f2], duration=200, loop=0)
+
+    up_gif = await client.post(
+        f"/api/projects/{pid}/video/stickers/upload",
+        files={"file": ("anim.gif", gif_path.read_bytes(), "image/gif")},
+    )
+    assert up_gif.status_code == 200
+    gif_asset = up_gif.json()["asset_filename"]
+    assert up_gif.json()["kind"] == "gif"
+
+    # Reject > 8 stickers
+    too_many = [StickerItem(id=f"s{i}", kind="text", text=f"T{i}").model_dump() for i in range(9)]
+    bad_tpl = await client.post(
+        f"/api/projects/{pid}/video/render",
+        json={"video_template": {"enabled": True, "stickers": too_many}},
+    )
+    assert bad_tpl.status_code == 422
+
+    # Valid solid-color background + text sticker + animated GIF sticker (with mirror, rotation, opacity)
+    tpl_payload = {
+        "enabled": True,
+        "bg_fill_mode": "solid",
+        "bg_solid_color": "#FDE4EA",
+        "subscribe_style": "pulse",
+        "stickers": [
+            StickerItem(id="s_txt", kind="text", x_pct=17, y_pct=14, text="MÂY MÂY AUDIO", font_family="baloo2", shape="pill").model_dump(),
+            StickerItem(id="s_gif", kind="gif", x_pct=17, y_pct=78, asset_filename=gif_asset, mirror=True, rotation=10, opacity=0.85).model_dump(),
+        ],
+    }
+
+    # Auto-save PATCH persistence check
+    patch_resp = await client.patch(f"/api/projects/{pid}", json={"video_template": tpl_payload})
+    assert patch_resp.status_code == 200
+    assert len(patch_resp.json()["video_template"]["stickers"]) == 2
+
+    # Save Brand Preset and apply to a brand-new project (verifies GIF asset copy)
+    save_bp = await client.post(
+        "/api/channel-presets",
+        json={"name": "Mây Mây Brand", "project_id": pid, "template": tpl_payload},
+    )
+    assert save_bp.status_code == 200
+    bp_id = save_bp.json()["preset"]["id"]
+
+    pid2 = (await client.post("/api/projects", json={"title": "Project 2"})).json()["id"]
+    apply_bp = await client.post(f"/api/projects/{pid2}/channel-presets/{bp_id}/apply")
+    assert apply_bp.status_code == 200
+    assert (await client.get(f"/api/projects/{pid2}/video/stickers/{gif_asset}")).status_code == 200
+
+    # Render end-to-end with solid background + text sticker + animated GIF sticker
+    render_resp = await client.post(
+        f"/api/projects/{pid}/video/render",
+        json={"export_preset": "youtube_16_9", "video_template": tpl_payload},
+    )
+    assert render_resp.status_code == 202
+    ev = await _wait_for_job(client, render_resp.json()["job_id"])
+    assert ev["status"] == "completed", f"Render failed: {ev}"
+    assert ev["result"]["width"] == 1920
+    assert ev["result"]["height"] == 1080

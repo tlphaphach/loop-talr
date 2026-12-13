@@ -1,6 +1,7 @@
 import type {
   BackgroundInfo,
   BgmInfo,
+  ChannelPreset,
   ErrorPayload,
   ExportPreset,
   HealthStatus,
@@ -11,6 +12,7 @@ import type {
   Project,
   ProjectReport,
   ProjectUpdatePayload,
+  StickerUploadResponse,
   StoryLength,
   StoryMemoryResponse,
   StorySource,
@@ -440,6 +442,64 @@ export async function uploadBgm(projectId: string, file: File): Promise<BgmInfo>
 
 export async function deleteBgm(projectId: string): Promise<BgmInfo> {
   return request<BgmInfo>(`/api/projects/${encodeURIComponent(projectId)}/video/bgm`, {
+    method: "DELETE",
+  });
+}
+
+export async function uploadStickerAsset(projectId: string, file: File): Promise<StickerUploadResponse> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/video/stickers/upload`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) {
+    let payload: Partial<ErrorPayload> = {};
+    try {
+      payload = (await res.json()) as Partial<ErrorPayload>;
+    } catch {
+      payload = {
+        error_code: `HTTP_${res.status}`,
+        message_en: res.statusText || "Sticker upload failed",
+        message_vi: res.statusText || "Tải lên sticker thất bại",
+        trace_id: res.headers.get("X-Trace-Id") || "-",
+      };
+    }
+    throw new ApiError(payload, res.status);
+  }
+  return (await res.json()) as StickerUploadResponse;
+}
+
+export function getStickerAssetUrl(projectId: string, filename: string): string {
+  return `/api/projects/${encodeURIComponent(projectId)}/video/stickers/${encodeURIComponent(filename)}`;
+}
+
+export async function deleteStickerAsset(projectId: string, filename: string): Promise<void> {
+  await request(`/api/projects/${encodeURIComponent(projectId)}/video/stickers/${encodeURIComponent(filename)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function saveBrandPreset(
+  projectId: string,
+  name: string,
+  template: VideoTemplateConfig,
+): Promise<{ preset: ChannelPreset; presets: ChannelPreset[] }> {
+  return request<{ preset: ChannelPreset; presets: ChannelPreset[] }>("/api/channel-presets", {
+    method: "POST",
+    body: JSON.stringify({ project_id: projectId, name, template }),
+  });
+}
+
+export async function applyBrandPreset(projectId: string, presetId: string): Promise<VideoTemplateConfig> {
+  return request<VideoTemplateConfig>(
+    `/api/projects/${encodeURIComponent(projectId)}/channel-presets/${encodeURIComponent(presetId)}/apply`,
+    { method: "POST" },
+  );
+}
+
+export async function deleteBrandPreset(presetId: string): Promise<{ presets: ChannelPreset[] }> {
+  return request<{ presets: ChannelPreset[] }>(`/api/channel-presets/${encodeURIComponent(presetId)}`, {
     method: "DELETE",
   });
 }

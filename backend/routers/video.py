@@ -3,11 +3,13 @@ from __future__ import annotations
 import asyncio
 import math
 import re
+import shutil
 import time
 import wave
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from fastapi import APIRouter, File, Query, Request, UploadFile
 from fastapi.responses import FileResponse
@@ -20,7 +22,9 @@ from backend.providers.video.template_overlay import render_thumbnail_images
 from backend.schemas import (
     BackgroundInfoResponse,
     BgmInfoResponse,
+    BrandPresetSaveRequest,
     JobResponse,
+    StickerUploadResponse,
     ThumbnailInfoResponse,
     VideoRenderRequest,
     VideoTemplateConfig,
@@ -31,6 +35,8 @@ router = APIRouter(prefix="/api", tags=["video"])
 ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm"}
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 ALLOWED_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
+ALLOWED_STICKER_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+ALLOWED_STICKER_GIF_EXTS = {".gif", ".mp4", ".webm", ".mov"}
 
 
 def _project_not_found(project_id: str) -> AppError:
@@ -570,6 +576,213 @@ async def get_project_bgm_file(project_id: str, request: Request) -> FileRespons
     return FileResponse(target, media_type=media_map.get(target.suffix.lower(), "audio/mpeg"), filename=target.name)
 
 
+@router.post("/projects/{project_id}/video/stickers/upload", response_model=StickerUploadResponse)
+async def upload_sticker_asset(
+    project_id: str,
+    request: Request,
+    file: UploadFile = File(...),
+) -> StickerUploadResponse:
+    projects_repo = request.app.state.projects_repo
+    storage = request.app.state.storage
+    composer = request.app.state.video_composer
+
+    project = await projects_repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    orig_name = Path(file.filename or "sticker.png").name
+    ext = Path(orig_name).suffix.lower()
+    if ext in ALLOWED_STICKER_IMAGE_EXTS:
+        kind = "image"
+    elif ext in ALLOWED_STICKER_GIF_EXTS:
+        kind = "gif"
+    else:
+        raise AppError(
+            error_code="INVALID_STICKER_FORMAT",
+            status_code=422,
+            message_en=f"Unsupported sticker format '{ext}'. Allowed: .png, .jpg, .webp, .gif, .mp4, .webm, .mov.",
+            message_vi=f"Định dạng sticker '{ext}' không được hỗ trợ. Chỉ hỗ trợ: .png, .jpg, .webp, .gif, .mp4, .webm, .mov.",
+        )
+
+    data = await file.read()
+    if not data:
+        raise AppError(
+            error_code="INVALID_STICKER",
+            status_code=422,
+            message_en="Uploaded sticker file is empty.",
+            message_vi="Tệp sticker tải lên bị trống.",
+        )
+
+    stickers_dir = storage.ensure_project_dir(project_id) / "stickers"
+    stickers_dir.mkdir(parents=True, exist_ok=True)
+    asset_filename = f"stk_{uuid4().hex[:10]}{ext}"
+    dest = stickers_dir / asset_filename
+    dest.write_bytes(data)
+
+    width = 256
+    height = 256
+    try:
+        if ext in ALLOWED_STICKER_IMAGE_EXTS or ext == ".gif":
+            with Image.open(dest) as img:
+                width, height = img.size
+        else:
+            meta = await asyncio.to_thread(composer.probe, dest, False)
+            width, height = meta.width, meta.height
+    except Exception as exc:
+        dest.unlink(missing_ok=True)
+        raise AppError(
+            error_code="INVALID_STICKER",
+            status_code=422,
+            message_en="The uploaded sticker file is invalid or corrupted.",
+            message_vi="Tệp sticker tải lên không hợp lệ hoặc bị hỏng.",
+        ) from exc
+
+    return StickerUploadResponse(
+        asset_filename=asset_filename,
+        kind="gif" if kind == "gif" else "image",
+        preview_url=f"/api/projects/{project_id}/video/stickers/{asset_filename}",
+        width=width,
+        height=height,
+    )
+
+
+@router.get("/projects/{project_id}/video/stickers/{filename}")
+async def get_sticker_asset(project_id: str, filename: str, request: Request) -> FileResponse:
+    projects_repo = request.app.state.projects_repo
+    storage = request.app.state.storage
+
+    project = await projects_repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    stickers_dir = (storage.project_dir(project_id) / "stickers").resolve()
+    safe_name = Path(filename).name
+    target = (stickers_dir / safe_name).resolve()
+    if target.parent != stickers_dir or not target.exists() or not target.is_file():
+        raise AppError(
+            error_code="STICKER_NOT_FOUND",
+            status_code=404,
+            message_en="Sticker asset was not found.",
+            message_vi="Không tìm thấy tệp sticker.",
+        )
+
+    media_map = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+        ".gif": "image/gif",
+        ".mp4": "video/mp4",
+        ".webm": "video/webm",
+        ".mov": "video/quicktime",
+    }
+    return FileResponse(target, media_type=media_map.get(target.suffix.lower(), "application/octet-stream"), filename=safe_name)
+
+
+@router.delete("/projects/{project_id}/video/stickers/{filename}")
+async def delete_sticker_asset(project_id: str, filename: str, request: Request) -> dict[str, bool]:
+    projects_repo = request.app.state.projects_repo
+    storage = request.app.state.storage
+
+    project = await projects_repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    stickers_dir = (storage.project_dir(project_id) / "stickers").resolve()
+    safe_name = Path(filename).name
+    target = (stickers_dir / safe_name).resolve()
+    if target.parent == stickers_dir and target.exists():
+        target.unlink(missing_ok=True)
+    return {"deleted": True}
+
+
+@router.post("/channel-presets")
+async def save_brand_preset(payload: BrandPresetSaveRequest, request: Request) -> dict[str, Any]:
+    prefs_repo = request.app.state.prefs_repo
+    storage = request.app.state.storage
+    settings = request.app.state.settings
+
+    preset_id = f"bp_{uuid4().hex[:10]}"
+    preset_assets_dir = settings.data_dir / "channel_presets" / preset_id
+    proj_stickers_dir = storage.project_dir(payload.project_id) / "stickers"
+
+    for st in payload.template.stickers:
+        if st.asset_filename:
+            src = proj_stickers_dir / Path(st.asset_filename).name
+            if src.exists() and src.is_file():
+                preset_assets_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, preset_assets_dir / src.name)
+
+    existing_pref = await prefs_repo.get("channel_presets")
+    presets: list[dict[str, Any]] = list(existing_pref["value"]) if existing_pref and isinstance(existing_pref.get("value"), list) else []
+
+    new_item = {
+        "id": preset_id,
+        "name": payload.name.strip(),
+        "template": payload.template.model_dump(),
+    }
+    presets = [p for p in presets if str(p.get("name", "")).lower() != payload.name.strip().lower()]
+    presets.insert(0, new_item)
+    presets = presets[:15]
+    await prefs_repo.set("channel_presets", presets)
+    return {"preset": new_item, "presets": presets}
+
+
+@router.post("/projects/{project_id}/channel-presets/{preset_id}/apply", response_model=VideoTemplateConfig)
+async def apply_brand_preset(project_id: str, preset_id: str, request: Request) -> VideoTemplateConfig:
+    projects_repo = request.app.state.projects_repo
+    prefs_repo = request.app.state.prefs_repo
+    storage = request.app.state.storage
+    settings = request.app.state.settings
+
+    project = await projects_repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    existing_pref = await prefs_repo.get("channel_presets")
+    presets: list[dict[str, Any]] = list(existing_pref["value"]) if existing_pref and isinstance(existing_pref.get("value"), list) else []
+    match = next((p for p in presets if p.get("id") == preset_id), None)
+    if not match:
+        raise AppError(
+            error_code="PRESET_NOT_FOUND",
+            status_code=404,
+            message_en="Brand preset was not found.",
+            message_vi="Không tìm thấy mẫu thương hiệu đã lưu.",
+        )
+
+    preset_assets_dir = settings.data_dir / "channel_presets" / preset_id
+    proj_stickers_dir = storage.ensure_project_dir(project_id) / "stickers"
+    if preset_assets_dir.exists():
+        proj_stickers_dir.mkdir(parents=True, exist_ok=True)
+        for item in preset_assets_dir.iterdir():
+            if item.is_file():
+                shutil.copy2(item, proj_stickers_dir / item.name)
+
+    raw_tpl = match.get("template") or {}
+    if not raw_tpl and match.get("channel_name"):
+        raw_tpl = {"enabled": True, "channel_name": match["channel_name"]}
+    tpl = VideoTemplateConfig(**raw_tpl)
+    tpl.enabled = True
+    await projects_repo.update(project_id, {"video_template": tpl.model_dump(), "export_preset": "youtube_16_9"})
+    return tpl
+
+
+@router.delete("/channel-presets/{preset_id}")
+async def delete_brand_preset(preset_id: str, request: Request) -> dict[str, Any]:
+    prefs_repo = request.app.state.prefs_repo
+    settings = request.app.state.settings
+
+    existing_pref = await prefs_repo.get("channel_presets")
+    presets: list[dict[str, Any]] = list(existing_pref["value"]) if existing_pref and isinstance(existing_pref.get("value"), list) else []
+    presets = [p for p in presets if p.get("id") != preset_id]
+    await prefs_repo.set("channel_presets", presets)
+
+    preset_assets_dir = settings.data_dir / "channel_presets" / Path(preset_id).name
+    if preset_assets_dir.exists():
+        shutil.rmtree(preset_assets_dir, ignore_errors=True)
+    return {"presets": presets}
+
+
 @router.post("/projects/{project_id}/video/render", response_model=JobResponse, status_code=202)
 async def render_project_video(
     project_id: str,
@@ -701,6 +914,7 @@ async def render_project_video(
                 bgm_audio_path=bgm_audio_path,
                 thumbnail_path=thumbnail_path,
                 output_thumbnail_path=output_thumbnail_path,
+                stickers_dir=proj_dir / "stickers",
             )
         finally:
             storage.cleanup_tmp(project_id)

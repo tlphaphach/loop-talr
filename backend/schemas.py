@@ -5,11 +5,44 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 
+StickerKind = Literal["text", "image", "gif"]
+StickerShape = Literal["none", "pill", "rounded_rect", "circle"]
+FontFamily = Literal["baloo2", "be_vietnam_pro", "nunito", "patrick_hand", "playfair"]
+
+
+class StickerItem(BaseModel):
+    id: str = Field(..., min_length=1, max_length=64)
+    kind: StickerKind
+    x_pct: float = Field(default=16.0, ge=0.0, le=100.0)
+    y_pct: float = Field(default=15.0, ge=0.0, le=100.0)
+    width_pct: float = Field(default=20.0, ge=5.0, le=60.0)
+    opacity: float = Field(default=1.0, ge=0.1, le=1.0)
+    rotation: float = Field(default=0.0, ge=-180.0, le=180.0)
+    mirror: bool = False
+    asset_filename: str | None = None
+    text: str = Field(default="", max_length=300)
+    font_size: int = Field(default=38, ge=18, le=96)
+    font_family: FontFamily = "baloo2"
+    text_color: str = "#5C1624"
+    shape: StickerShape = "pill"
+    sticker_color: str = "#C9A6AC"
+
+
+class StickerUploadResponse(BaseModel):
+    asset_filename: str
+    kind: Literal["image", "gif"]
+    preview_url: str
+    width: int
+    height: int
+
+
 class VideoTemplateConfig(BaseModel):
     enabled: bool = False
     channel_name: str = Field(default="", max_length=120)
-    bg_fill_mode: Literal["black", "blur"] = "blur"
+    bg_fill_mode: Literal["black", "blur", "solid"] = "blur"
+    bg_solid_color: str = "#FDE4EA"
     blur_strength: int = Field(default=28, ge=5, le=60)
+    stickers: list[StickerItem] = Field(default_factory=list, max_length=8)
     channel_position: Literal["top_left", "top_right", "bottom_left"] = "top_left"
     channel_font_size: int = Field(default=48, ge=20, le=96)
     channel_text_color: str = "#FFFFFF"
@@ -27,6 +60,12 @@ class VideoTemplateConfig(BaseModel):
     thumbnail_fit_mode: Literal["cover", "contain_blur", "contain_black"] = "cover"
     bgm_volume: int = Field(default=15, ge=1, le=50)
     bgm_start_mode: Literal["from_start", "after_intro"] = "from_start"
+
+
+class BrandPresetSaveRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    project_id: str
+    template: VideoTemplateConfig
 
 
 class ProjectCreate(BaseModel):

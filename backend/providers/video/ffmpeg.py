@@ -17,6 +17,7 @@ from backend.core.errors import AppError
 from backend.providers.video.base import ExportPreset, ProgressCallback, RenderResult, VideoMetadata
 from backend.providers.video.template_overlay import (
     render_channel_overlay_png,
+    render_static_stickers_png,
     render_subscribe_animation,
     render_thumbnail_images,
 )
@@ -585,6 +586,7 @@ class FFmpegVideoComposer:
         bgm_audio_path: Path | None = None,
         thumbnail_path: Path | None = None,
         output_thumbnail_path: Path | None = None,
+        stickers_dir: Path | None = None,
     ) -> RenderResult:
         started_perf = time.perf_counter()
         ffmpeg = self._require_ffmpeg()
@@ -683,14 +685,25 @@ class FFmpegVideoComposer:
                     intro_png = intro_png_candidate
 
             if tpl.enabled:
-                channel_png = await asyncio.to_thread(
-                    render_channel_overlay_png,
-                    tpl,
-                    tmp_dir / "channel_overlay.png",
-                    assets_dir,
-                    target_w,
-                    target_h,
-                )
+                if tpl.stickers:
+                    channel_png = await asyncio.to_thread(
+                        render_static_stickers_png,
+                        tpl.stickers,
+                        stickers_dir,
+                        tmp_dir / "static_stickers.png",
+                        assets_dir,
+                        target_w,
+                        target_h,
+                    )
+                elif tpl.channel_name.strip():
+                    channel_png = await asyncio.to_thread(
+                        render_channel_overlay_png,
+                        tpl,
+                        tmp_dir / "channel_overlay.png",
+                        assets_dir,
+                        target_w,
+                        target_h,
+                    )
                 cycle_dur = clip_dur / max(1, round(clip_dur / 3.0))
                 sub_info = await asyncio.to_thread(
                     render_subscribe_animation,
@@ -816,10 +829,25 @@ class FFmpegVideoComposer:
             next_in = 1
             channel_in: int | None = None
             sub_in: int | None = None
+            gif_inputs: list[tuple[int, Any]] = []
+
             if channel_png and channel_png.exists():
                 preframe_cmd.extend(["-i", str(channel_png)])
                 channel_in = next_in
                 next_in += 1
+
+            if stickers_dir:
+                for st in tpl.stickers:
+                    if st.kind == "gif" and st.asset_filename:
+                        gpath = stickers_dir / Path(st.asset_filename).name
+                        if gpath.exists() and gpath.is_file():
+                            if gpath.suffix.lower() == ".gif":
+                                preframe_cmd.extend(["-ignore_loop", "0", "-i", str(gpath)])
+                            else:
+                                preframe_cmd.extend(["-stream_loop", "-1", "-i", str(gpath)])
+                            gif_inputs.append((next_in, st))
+                            next_in += 1
+
             if sub_info is not None:
                 frames_dir, _, _ = sub_info
                 preframe_cmd.extend(
@@ -847,6 +875,14 @@ class FFmpegVideoComposer:
                     f"[fg_src]scale={target_w}:{target_h}:force_original_aspect_ratio=decrease,setsar=1[fg]"
                 )
                 fc.append("[bg][fg]overlay=(W-w)/2:(H-h)/2[v0]")
+            elif tpl.bg_fill_mode == "solid":
+                raw_hex = (tpl.bg_solid_color or "#FDE4EA").strip().lstrip("#")
+                if len(raw_hex) != 6:
+                    raw_hex = "FDE4EA"
+                fc.append(
+                    f"[0:v]fps={norm_fps},scale={target_w}:{target_h}:force_original_aspect_ratio=decrease,"
+                    f"pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2:color=0x{raw_hex},setsar=1[v0]"
+                )
             else:
                 fc.append(
                     f"[0:v]fps={norm_fps},scale={target_w}:{target_h}:force_original_aspect_ratio=decrease,"
@@ -854,9 +890,36 @@ class FFmpegVideoComposer:
                 )
 
             cur_stream = "[v0]"
+            step_idx = 1
             if channel_in is not None:
-                fc.append(f"{cur_stream}[{channel_in}:v]overlay=0:0[v1]")
-                cur_stream = "[v1]"
+                next_stream = f"[v{step_idx}]"
+                step_idx += 1
+                fc.append(f"{cur_stream}[{channel_in}:v]overlay=0:0{next_stream}")
+                cur_stream = next_stream
+
+            for g_in, st in gif_inputs:
+                g_w = max(32, int(round(target_w * (st.width_pct / 100.0))))
+                g_w += g_w % 2
+                g_chain = f"[{g_in}:v]fps={norm_fps},format=rgba,scale={g_w}:-2:flags=lanczos"
+                if st.mirror:
+                    g_chain += ",hflip"
+                if abs(st.rotation) > 0.1:
+                    rad = math.radians(st.rotation)
+                    g_chain += f",rotate={rad:.5f}:c=none:ow=rotw({rad:.5f}):oh=roth({rad:.5f})"
+                if st.opacity < 0.999:
+                    g_chain += f",colorchannelmixer=aa={max(0.05, min(1.0, st.opacity)):.2f}"
+                g_label = f"[gif_{step_idx}]"
+                fc.append(f"{g_chain}{g_label}")
+
+                cx = int(round(target_w * (st.x_pct / 100.0)))
+                cy = int(round(target_h * (st.y_pct / 100.0)))
+                next_stream = f"[v{step_idx}]"
+                step_idx += 1
+                fc.append(
+                    f"{cur_stream}{g_label}overlay=x={cx}-overlay_w/2:y={cy}-overlay_h/2:shortest=1{next_stream}"
+                )
+                cur_stream = next_stream
+
             if sub_in is not None:
                 fc.append(
                     f"{cur_stream}[{sub_in}:v]overlay=W-w-{tpl.subscribe_margin_x}:H-h-{tpl.subscribe_margin_y}:shortest=1[vout]"

@@ -117,6 +117,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     if cfg.assets_dir.exists():
         app.mount("/brand-assets", StaticFiles(directory=str(cfg.assets_dir)), name="brand-assets")
+        fonts_dir = cfg.assets_dir / "fonts"
+        if fonts_dir.exists():
+            app.mount("/api/fonts", StaticFiles(directory=str(fonts_dir)), name="bundled-fonts")
 
     dist_dir = cfg.frontend_dist_dir
     if dist_dir.exists() and (dist_dir / "index.html").exists():

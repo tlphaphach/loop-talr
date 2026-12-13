@@ -5,17 +5,48 @@ export type StorySource = "ai" | "paste";
 export type StoryLength = "short" | "medium" | "long";
 export type ExportPreset = "keep_original" | "youtube_16_9" | "tiktok_9_16";
 
-export type BgFillMode = "black" | "blur";
+export type BgFillMode = "black" | "blur" | "solid";
 export type ChannelPosition = "top_left" | "top_right" | "bottom_left";
 export type SubscribeStyle = "state_toggle" | "bounce" | "pulse" | "none";
 export type ThumbnailFitMode = "cover" | "contain_blur" | "contain_black";
 export type BgmStartMode = "from_start" | "after_intro";
+export type StickerKind = "text" | "image" | "gif";
+export type StickerShape = "none" | "pill" | "rounded_rect" | "circle";
+export type FontFamily = "baloo2" | "be_vietnam_pro" | "nunito" | "patrick_hand" | "playfair";
+
+export interface StickerItem {
+  id: string;
+  kind: StickerKind;
+  x_pct: number;
+  y_pct: number;
+  width_pct: number;
+  opacity: number;
+  rotation: number;
+  mirror: boolean;
+  asset_filename?: string | null;
+  text: string;
+  font_size: number;
+  font_family: FontFamily;
+  text_color: string;
+  shape: StickerShape;
+  sticker_color: string;
+}
+
+export interface StickerUploadResponse {
+  asset_filename: string;
+  kind: "image" | "gif";
+  preview_url: string;
+  width: number;
+  height: number;
+}
 
 export interface VideoTemplateConfig {
   enabled: boolean;
   channel_name: string;
   bg_fill_mode: BgFillMode;
+  bg_solid_color: string;
   blur_strength: number;
+  stickers: StickerItem[];
   channel_position: ChannelPosition;
   channel_font_size: number;
   channel_text_color: string;
@@ -37,13 +68,15 @@ export interface VideoTemplateConfig {
 
 export interface ChannelPreset {
   id: string;
-  channel_name: string;
-  bg_fill_mode: BgFillMode;
-  channel_position: ChannelPosition;
-  channel_font_size: number;
-  channel_text_color: string;
-  channel_stroke_color: string;
-  subscribe_style: SubscribeStyle;
+  name?: string;
+  channel_name?: string;
+  template?: VideoTemplateConfig;
+  bg_fill_mode?: BgFillMode;
+  channel_position?: ChannelPosition;
+  channel_font_size?: number;
+  channel_text_color?: string;
+  channel_stroke_color?: string;
+  subscribe_style?: SubscribeStyle;
 }
 
 export interface ThumbnailInfo {
