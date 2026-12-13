@@ -107,6 +107,10 @@ async def get_project_report(project_id: str, request: Request) -> ProjectReport
         except OSError:
             file_size_bytes = None
 
+    out_thumb_raw = project.get("output_thumbnail_path")
+    out_thumb_path = Path(out_thumb_raw).resolve() if out_thumb_raw else (proj_dir / "thumbnail_1280x720.jpg").resolve()
+    thumb_ready = out_thumb_path.exists() and out_thumb_path.is_file()
+
     output_video = OutputVideoInfo(
         ready=ready,
         path=str(output_path) if ready else None,
@@ -119,6 +123,9 @@ async def get_project_report(project_id: str, request: Request) -> ProjectReport
         fps=render_meta.get("fps"),
         file_size_bytes=file_size_bytes,
         export_preset=project.get("export_preset") or "keep_original",
+        output_thumbnail_url=f"/api/projects/{project_id}/video/thumbnail/export" if thumb_ready else None,
+        output_thumbnail_download_url=f"/api/projects/{project_id}/video/thumbnail/export?download=true" if thumb_ready else None,
+        output_thumbnail_path=str(out_thumb_path) if thumb_ready else None,
     )
 
     return ProjectReportResponse(

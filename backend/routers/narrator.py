@@ -231,11 +231,27 @@ async def generate_full_narration(
             suggestion_vi="Quay lại Bước 1 (Truyện) để nhập nội dung.",
         )
 
+    intro_text = (
+        payload.intro_text if payload.intro_text is not None else (project.get("intro_text") or "")
+    ).strip()
+    intro_words = len(intro_text.split()) if intro_text else 0
+    if intro_words > 100:
+        raise AppError(
+            error_code="INTRO_TEXT_TOO_LONG",
+            status_code=422,
+            message_en=f"Intro text exceeds the 100-word limit ({intro_words} words).",
+            message_vi=f"Lời mở đầu vượt quá giới hạn 100 từ ({intro_words} từ).",
+            suggestion_en="Shorten the intro text to 100 words or fewer.",
+            suggestion_vi="Hãy rút gọn lời mở đầu xuống còn tối đa 100 từ.",
+            details={"word_count": intro_words, "max_words": 100},
+        )
+
     tts_manager.validate_engine_ready(payload.engine)
 
     estimated_mb = max(5.0, (project.get("word_count", 0) / 1000.0) * 6.0)
     health.check_preflight_resources(estimated_output_mb=estimated_mb)
 
+    await projects_repo.update(project_id, {"intro_text": intro_text})
     await _persist_tts_settings(
         request,
         project_id,
@@ -308,6 +324,39 @@ async def generate_full_narration(
                 },
             )
 
+        intro_audio_path: str | None = None
+        intro_audio_duration_sec: float | None = None
+        proj_dir = storage.ensure_project_dir(project_id)
+        if intro_text:
+            jobs.emit(
+                job.job_id,
+                stage="synthesizing_intro",
+                progress=6.0,
+                message_en="Synthesizing intro voice-over...",
+                message_vi="Đang tạo giọng đọc lời mở đầu...",
+                technical={"intro_words": intro_words, "engine": payload.engine, "voice": payload.voice},
+            )
+            intro_result = await tts_manager.synthesize_full(
+                project_id=project_id,
+                text=intro_text,
+                engine_id=payload.engine,
+                voice=payload.voice,
+                speed=payload.speed,
+                options=payload.options,
+                storage=storage,
+                ffmpeg_path=ffmpeg_path,
+                on_download_progress=_on_download_progress,
+                cancel_event=job.cancel_event,
+                output_filename="intro_narration.wav",
+                chunks_subdir="tts_intro_chunks",
+            )
+            intro_audio_path = intro_result["audio_path"]
+            intro_audio_duration_sec = intro_result["audio_duration_sec"]
+        else:
+            stale_intro = proj_dir / "intro_narration.wav"
+            if stale_intro.exists():
+                stale_intro.unlink(missing_ok=True)
+
         result = await tts_manager.synthesize_full(
             project_id=project_id,
             text=story_text,
@@ -338,6 +387,9 @@ async def generate_full_narration(
             {
                 "audio_path": result["audio_path"],
                 "audio_duration_sec": result["audio_duration_sec"],
+                "intro_text": intro_text,
+                "intro_audio_path": intro_audio_path,
+                "intro_audio_duration_sec": intro_audio_duration_sec,
                 "status": "in_progress" if project["status"] == "draft" else project["status"],
             },
         )
@@ -355,13 +407,20 @@ async def generate_full_narration(
                 "chunks_total": result["chunks_total"],
                 "chunks_resumed": result["chunks_resumed"],
                 "audio_duration_sec": result["audio_duration_sec"],
+                "intro_audio_duration_sec": intro_audio_duration_sec,
             },
         )
 
         audio_url = f"/api/projects/{project_id}/narrator/audio?kind=narration"
+        intro_audio_url = (
+            f"/api/projects/{project_id}/narrator/intro-audio" if intro_audio_path else None
+        )
         return {
             **result,
             "audio_url": audio_url,
+            "intro_audio_path": intro_audio_path,
+            "intro_audio_duration_sec": intro_audio_duration_sec,
+            "intro_audio_url": intro_audio_url,
             "duration_ms": duration_ms,
             "project": updated_project,
         }
@@ -387,7 +446,7 @@ async def generate_full_narration(
 async def get_narrator_audio(
     project_id: str,
     request: Request,
-    kind: Literal["narration", "sample"] = Query("narration"),
+    kind: Literal["narration", "sample", "intro"] = Query("narration"),
     file: str | None = Query(None),
 ) -> FileResponse:
     projects_repo = request.app.state.projects_repo
@@ -417,6 +476,15 @@ async def get_narrator_audio(
                 message_en="Sample audio file not found.",
                 message_vi="Không tìm thấy tệp âm thanh nghe thử.",
             )
+    elif kind == "intro":
+        intro_path_str = project.get("intro_audio_path")
+        target = (
+            Path(intro_path_str).resolve()
+            if intro_path_str
+            else (proj_dir / "intro_narration.wav").resolve()
+        )
+        if target.parent != proj_dir:
+            target = (proj_dir / "intro_narration.wav").resolve()
     else:
         audio_path_str = project.get("audio_path")
         target = Path(audio_path_str).resolve() if audio_path_str else (proj_dir / "narration.wav").resolve()
@@ -434,3 +502,8 @@ async def get_narrator_audio(
         )
 
     return FileResponse(target, media_type="audio/wav", filename=target.name)
+
+
+@router.get("/projects/{project_id}/narrator/intro-audio")
+async def get_narrator_intro_audio(project_id: str, request: Request) -> FileResponse:
+    return await get_narrator_audio(project_id=project_id, request=request, kind="intro", file=None)

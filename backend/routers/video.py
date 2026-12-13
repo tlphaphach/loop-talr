@@ -12,13 +12,25 @@ from typing import Any
 from fastapi import APIRouter, File, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 
+from PIL import Image
+
 from backend.core.errors import AppError
 from backend.providers.video.base import ExportPreset
-from backend.schemas import BackgroundInfoResponse, JobResponse, VideoRenderRequest
+from backend.providers.video.template_overlay import render_thumbnail_images
+from backend.schemas import (
+    BackgroundInfoResponse,
+    BgmInfoResponse,
+    JobResponse,
+    ThumbnailInfoResponse,
+    VideoRenderRequest,
+    VideoTemplateConfig,
+)
 
 router = APIRouter(prefix="/api", tags=["video"])
 
 ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm"}
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+ALLOWED_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
 
 
 def _project_not_found(project_id: str) -> AppError:
@@ -72,6 +84,38 @@ def _build_background_info(
     if preset not in {"keep_original", "youtube_16_9", "tiktok_9_16"}:
         preset = "keep_original"
 
+    raw_tpl = project.get("video_template") or {}
+    try:
+        tpl_cfg = VideoTemplateConfig(**raw_tpl) if isinstance(raw_tpl, dict) else VideoTemplateConfig()
+    except Exception:
+        tpl_cfg = VideoTemplateConfig()
+
+    thumb_raw = project.get("thumbnail_path")
+    thumb_path = Path(thumb_raw) if thumb_raw else None
+    thumb_present = bool(thumb_path and thumb_path.exists() and thumb_path.is_file())
+    out_thumb_raw = project.get("output_thumbnail_path")
+    out_thumb_path = Path(out_thumb_raw) if out_thumb_raw else None
+    out_thumb_ready = bool(out_thumb_path and out_thumb_path.exists() and out_thumb_path.is_file())
+    thumb_info = ThumbnailInfoResponse(
+        present=thumb_present,
+        filename=thumb_path.name if thumb_present and thumb_path else None,
+        preview_url=f"/api/projects/{project_id}/video/thumbnail/file" if thumb_present else None,
+        export_url=f"/api/projects/{project_id}/video/thumbnail/export" if (thumb_present or out_thumb_ready) else None,
+        download_url=f"/api/projects/{project_id}/video/thumbnail/export?download=true" if (thumb_present or out_thumb_ready) else None,
+        width=1280 if out_thumb_ready else None,
+        height=720 if out_thumb_ready else None,
+    )
+
+    bgm_raw = project.get("bgm_audio_path")
+    bgm_path = Path(bgm_raw) if bgm_raw else None
+    bgm_present = bool(bgm_path and bgm_path.exists() and bgm_path.is_file())
+    bgm_info = BgmInfoResponse(
+        present=bgm_present,
+        filename=bgm_path.name if bgm_present and bgm_path else None,
+        audio_url=f"/api/projects/{project_id}/video/bgm/file" if bgm_present else None,
+        duration_sec=project.get("bgm_audio_duration_sec") if bgm_present else None,
+    )
+
     return BackgroundInfoResponse(
         source="custom" if source == "custom" else "default",
         filename=bg_path.name,
@@ -83,10 +127,14 @@ def _build_background_info(
         codec=meta.codec,
         file_size_bytes=meta.file_size_bytes,
         audio_duration_sec=audio_dur,
+        intro_audio_duration_sec=project.get("intro_audio_duration_sec"),
         loop_count=loop_count,
         export_preset=preset,
         output_ready=out_ready,
         output_url=f"/api/projects/{project_id}/video/output" if out_ready else None,
+        thumbnail=thumb_info,
+        bgm=bgm_info,
+        video_template=tpl_cfg,
     )
 
 
@@ -235,6 +283,293 @@ async def get_background_file(project_id: str, request: Request) -> FileResponse
     return FileResponse(bg_path, media_type=media_map.get(ext, "video/mp4"), filename=bg_path.name)
 
 
+@router.post("/projects/{project_id}/video/thumbnail", response_model=ThumbnailInfoResponse)
+async def upload_project_thumbnail(
+    project_id: str,
+    request: Request,
+    file: UploadFile = File(...),
+) -> ThumbnailInfoResponse:
+    projects_repo = request.app.state.projects_repo
+    storage = request.app.state.storage
+
+    project = await projects_repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    orig_name = Path(file.filename or "thumbnail.png").name
+    ext = Path(orig_name).suffix.lower()
+    if ext not in ALLOWED_IMAGE_EXTENSIONS:
+        raise AppError(
+            error_code="INVALID_IMAGE_FORMAT",
+            status_code=422,
+            message_en=f"Unsupported image format '{ext}'. Allowed: .jpg, .jpeg, .png, .webp.",
+            message_vi=f"Định dạng ảnh '{ext}' không được hỗ trợ. Chỉ hỗ trợ: .jpg, .jpeg, .png, .webp.",
+        )
+
+    data = await file.read()
+    if not data:
+        raise AppError(
+            error_code="INVALID_IMAGE",
+            status_code=422,
+            message_en="Uploaded thumbnail image is empty.",
+            message_vi="Tệp ảnh thumbnail tải lên bị trống.",
+        )
+
+    proj_dir = storage.ensure_project_dir(project_id)
+    tmp_path = proj_dir / f"thumb_tmp_{int(time.time() * 1000)}{ext}"
+    tmp_path.write_bytes(data)
+
+    try:
+        with Image.open(tmp_path) as img:
+            img.verify()
+    except Exception as exc:
+        tmp_path.unlink(missing_ok=True)
+        raise AppError(
+            error_code="INVALID_IMAGE",
+            status_code=422,
+            message_en="The uploaded file is not a valid image.",
+            message_vi="Tệp tải lên không phải là hình ảnh hợp lệ.",
+        ) from exc
+
+    for old in proj_dir.glob("thumbnail_source.*"):
+        old.unlink(missing_ok=True)
+    final_src = proj_dir / f"thumbnail_source{ext}"
+    tmp_path.replace(final_src)
+
+    raw_tpl = project.get("video_template") or {}
+    fit_mode = str(raw_tpl.get("thumbnail_fit_mode") or "cover")
+    blur_strength = int(raw_tpl.get("blur_strength") or 28)
+    export_1280 = proj_dir / "thumbnail_1280x720.jpg"
+    await asyncio.to_thread(
+        render_thumbnail_images,
+        final_src,
+        export_1280,
+        None,
+        fit_mode,
+        blur_strength,
+    )
+
+    await projects_repo.update(
+        project_id,
+        {
+            "thumbnail_path": str(final_src),
+            "output_thumbnail_path": str(export_1280),
+            "status": "in_progress" if project["status"] == "draft" else project["status"],
+        },
+    )
+
+    return ThumbnailInfoResponse(
+        present=True,
+        filename=final_src.name,
+        preview_url=f"/api/projects/{project_id}/video/thumbnail/file",
+        export_url=f"/api/projects/{project_id}/video/thumbnail/export",
+        download_url=f"/api/projects/{project_id}/video/thumbnail/export?download=true",
+        width=1280,
+        height=720,
+    )
+
+
+@router.delete("/projects/{project_id}/video/thumbnail", response_model=ThumbnailInfoResponse)
+async def delete_project_thumbnail(project_id: str, request: Request) -> ThumbnailInfoResponse:
+    projects_repo = request.app.state.projects_repo
+    storage = request.app.state.storage
+
+    project = await projects_repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    proj_dir = storage.project_dir(project_id)
+    if proj_dir.exists():
+        for old in proj_dir.glob("thumbnail_source.*"):
+            old.unlink(missing_ok=True)
+        (proj_dir / "thumbnail_1280x720.jpg").unlink(missing_ok=True)
+
+    await projects_repo.update(
+        project_id,
+        {"thumbnail_path": None, "output_thumbnail_path": None},
+    )
+    return ThumbnailInfoResponse(present=False)
+
+
+@router.get("/projects/{project_id}/video/thumbnail/file")
+async def get_project_thumbnail_file(project_id: str, request: Request) -> FileResponse:
+    projects_repo = request.app.state.projects_repo
+    project = await projects_repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    raw = project.get("thumbnail_path")
+    target = Path(raw) if raw else None
+    if not target or not target.exists() or not target.is_file():
+        raise AppError(
+            error_code="THUMBNAIL_NOT_FOUND",
+            status_code=404,
+            message_en="Thumbnail image was not found.",
+            message_vi="Không tìm thấy ảnh thumbnail.",
+        )
+    media_map = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+    }
+    return FileResponse(target, media_type=media_map.get(target.suffix.lower(), "image/jpeg"), filename=target.name)
+
+
+@router.get("/projects/{project_id}/video/thumbnail/export")
+async def get_project_thumbnail_export(
+    project_id: str,
+    request: Request,
+    download: bool = Query(False),
+) -> FileResponse:
+    projects_repo = request.app.state.projects_repo
+    storage = request.app.state.storage
+    project = await projects_repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    proj_dir = storage.project_dir(project_id)
+    out_raw = project.get("output_thumbnail_path")
+    target = Path(out_raw) if out_raw else (proj_dir / "thumbnail_1280x720.jpg")
+    if not target.exists() and project.get("thumbnail_path"):
+        src = Path(project["thumbnail_path"])
+        if src.exists():
+            raw_tpl = project.get("video_template") or {}
+            await asyncio.to_thread(
+                render_thumbnail_images,
+                src,
+                target,
+                None,
+                str(raw_tpl.get("thumbnail_fit_mode") or "cover"),
+                int(raw_tpl.get("blur_strength") or 28),
+            )
+    if not target.exists() or not target.is_file():
+        raise AppError(
+            error_code="THUMBNAIL_NOT_FOUND",
+            status_code=404,
+            message_en="Exported 1280x720 thumbnail was not found.",
+            message_vi="Không tìm thấy ảnh thumbnail 1280x720 đã xuất.",
+        )
+
+    if download:
+        safe_title = re.sub(r"[^a-zA-Z0-9_-]+", "_", project.get("title") or "looptalr").strip("_") or "looptalr"
+        return FileResponse(target, media_type="image/jpeg", filename=f"{safe_title}_thumbnail_1280x720.jpg")
+    return FileResponse(target, media_type="image/jpeg")
+
+
+@router.post("/projects/{project_id}/video/bgm", response_model=BgmInfoResponse)
+async def upload_project_bgm(
+    project_id: str,
+    request: Request,
+    file: UploadFile = File(...),
+) -> BgmInfoResponse:
+    projects_repo = request.app.state.projects_repo
+    storage = request.app.state.storage
+    composer = request.app.state.video_composer
+
+    project = await projects_repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    orig_name = Path(file.filename or "bgm.mp3").name
+    ext = Path(orig_name).suffix.lower()
+    if ext not in ALLOWED_AUDIO_EXTENSIONS:
+        raise AppError(
+            error_code="INVALID_AUDIO_FORMAT",
+            status_code=422,
+            message_en=f"Unsupported audio format '{ext}'. Allowed: .mp3, .wav, .m4a, .aac, .ogg, .flac.",
+            message_vi=f"Định dạng âm thanh '{ext}' không được hỗ trợ. Chỉ hỗ trợ: .mp3, .wav, .m4a, .aac, .ogg, .flac.",
+        )
+
+    data = await file.read()
+    if not data:
+        raise AppError(
+            error_code="INVALID_AUDIO",
+            status_code=422,
+            message_en="Uploaded background music file is empty.",
+            message_vi="Tệp nhạc nền tải lên bị trống.",
+        )
+
+    proj_dir = storage.ensure_project_dir(project_id)
+    tmp_path = proj_dir / f"bgm_tmp_{int(time.time() * 1000)}{ext}"
+    tmp_path.write_bytes(data)
+
+    try:
+        duration_sec = await asyncio.to_thread(composer.probe_audio_duration, tmp_path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+    for old in proj_dir.glob("bgm.*"):
+        old.unlink(missing_ok=True)
+    final_path = proj_dir / f"bgm{ext}"
+    tmp_path.replace(final_path)
+
+    await projects_repo.update(
+        project_id,
+        {
+            "bgm_audio_path": str(final_path),
+            "bgm_audio_duration_sec": duration_sec,
+            "status": "in_progress" if project["status"] == "draft" else project["status"],
+        },
+    )
+
+    return BgmInfoResponse(
+        present=True,
+        filename=final_path.name,
+        audio_url=f"/api/projects/{project_id}/video/bgm/file",
+        duration_sec=duration_sec,
+    )
+
+
+@router.delete("/projects/{project_id}/video/bgm", response_model=BgmInfoResponse)
+async def delete_project_bgm(project_id: str, request: Request) -> BgmInfoResponse:
+    projects_repo = request.app.state.projects_repo
+    storage = request.app.state.storage
+
+    project = await projects_repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    proj_dir = storage.project_dir(project_id)
+    if proj_dir.exists():
+        for old in proj_dir.glob("bgm.*"):
+            old.unlink(missing_ok=True)
+
+    await projects_repo.update(
+        project_id,
+        {"bgm_audio_path": None, "bgm_audio_duration_sec": None},
+    )
+    return BgmInfoResponse(present=False)
+
+
+@router.get("/projects/{project_id}/video/bgm/file")
+async def get_project_bgm_file(project_id: str, request: Request) -> FileResponse:
+    projects_repo = request.app.state.projects_repo
+    project = await projects_repo.get(project_id)
+    if not project:
+        raise _project_not_found(project_id)
+
+    raw = project.get("bgm_audio_path")
+    target = Path(raw) if raw else None
+    if not target or not target.exists() or not target.is_file():
+        raise AppError(
+            error_code="BGM_NOT_FOUND",
+            status_code=404,
+            message_en="Background music file was not found.",
+            message_vi="Không tìm thấy tệp nhạc nền.",
+        )
+    media_map = {
+        ".mp3": "audio/mpeg",
+        ".wav": "audio/wav",
+        ".m4a": "audio/mp4",
+        ".aac": "audio/aac",
+        ".ogg": "audio/ogg",
+        ".flac": "audio/flac",
+    }
+    return FileResponse(target, media_type=media_map.get(target.suffix.lower(), "audio/mpeg"), filename=target.name)
+
+
 @router.post("/projects/{project_id}/video/render", response_model=JobResponse, status_code=202)
 async def render_project_video(
     project_id: str,
@@ -270,8 +605,28 @@ async def render_project_video(
         audio_duration_sec = _read_wav_duration(audio_path)
 
     preset: ExportPreset = payload.export_preset or project.get("export_preset") or "keep_original"
+    raw_tpl = (
+        payload.video_template.model_dump()
+        if payload.video_template is not None
+        else (project.get("video_template") or {})
+    )
+    try:
+        tpl_cfg = VideoTemplateConfig(**raw_tpl) if isinstance(raw_tpl, dict) else VideoTemplateConfig()
+    except Exception:
+        tpl_cfg = VideoTemplateConfig()
+
+    if tpl_cfg.enabled:
+        preset = "youtube_16_9"
+
+    update_fields: dict[str, Any] = {}
     if payload.export_preset and payload.export_preset != project.get("export_preset"):
-        project = await projects_repo.update(project_id, {"export_preset": preset}) or project
+        update_fields["export_preset"] = preset
+    elif tpl_cfg.enabled and project.get("export_preset") != "youtube_16_9":
+        update_fields["export_preset"] = "youtube_16_9"
+    if payload.video_template is not None:
+        update_fields["video_template"] = tpl_cfg.model_dump()
+    if update_fields:
+        project = await projects_repo.update(project_id, update_fields) or project
 
     estimated_mb = max(10.0, (audio_duration_sec / 60.0) * 18.0)
     health.check_preflight_resources(estimated_output_mb=estimated_mb)
@@ -279,6 +634,17 @@ async def render_project_video(
     bg_path, bg_source = _resolve_bg_path(project, settings.assets_dir)
     tmp_dir = storage.project_tmp_dir(project_id)
     output_path = proj_dir / "output.mp4"
+    output_thumbnail_path = proj_dir / "thumbnail_1280x720.jpg"
+
+    intro_raw = project.get("intro_audio_path")
+    intro_audio_path = Path(intro_raw) if intro_raw else None
+    intro_audio_duration_sec = project.get("intro_audio_duration_sec")
+
+    bgm_raw = project.get("bgm_audio_path")
+    bgm_audio_path = Path(bgm_raw) if bgm_raw else None
+
+    thumb_raw = project.get("thumbnail_path")
+    thumbnail_path = Path(thumb_raw) if thumb_raw else None
 
     job = jobs.create_job(project_id=project_id, job_type="video_render")
 
@@ -328,6 +694,13 @@ async def render_project_video(
                 audio_duration_sec=audio_duration_sec,
                 on_progress=_on_render_progress,
                 cancel_event=job.cancel_event,
+                template_config=tpl_cfg,
+                assets_dir=settings.assets_dir,
+                intro_audio_path=intro_audio_path,
+                intro_audio_duration_sec=intro_audio_duration_sec,
+                bgm_audio_path=bgm_audio_path,
+                thumbnail_path=thumbnail_path,
+                output_thumbnail_path=output_thumbnail_path,
             )
         finally:
             storage.cleanup_tmp(project_id)
@@ -335,14 +708,15 @@ async def render_project_video(
         ended_iso = datetime.now(timezone.utc).isoformat()
         duration_ms = int((time.perf_counter() - started_perf) * 1000)
 
-        updated_project = await projects_repo.update(
-            project_id,
-            {
-                "output_video_path": str(output_path),
-                "export_preset": preset,
-                "status": "completed",
-            },
-        )
+        project_updates: dict[str, Any] = {
+            "output_video_path": str(output_path),
+            "export_preset": result.preset,
+            "status": "completed",
+        }
+        if result.output_thumbnail_path:
+            project_updates["output_thumbnail_path"] = result.output_thumbnail_path
+
+        updated_project = await projects_repo.update(project_id, project_updates)
 
         await projects_repo.record_step_metric(
             project_id=project_id,
@@ -366,12 +740,18 @@ async def render_project_video(
         return {
             "output_url": output_url,
             "output_path": str(output_path),
+            "output_thumbnail_url": (
+                f"/api/projects/{project_id}/video/thumbnail/export"
+                if result.output_thumbnail_path
+                else None
+            ),
             "width": result.width,
             "height": result.height,
             "duration_sec": result.duration_sec,
             "preset": result.preset,
             "loop_count": result.loop_count,
             "used_preframe": result.used_preframe,
+            "effective_intro_sec": result.effective_intro_sec,
             "file_size_bytes": result.file_size_bytes,
             "duration_ms": duration_ms,
             "project": updated_project,

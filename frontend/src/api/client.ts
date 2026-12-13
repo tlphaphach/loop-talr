@@ -1,5 +1,6 @@
 import type {
   BackgroundInfo,
+  BgmInfo,
   ErrorPayload,
   ExportPreset,
   HealthStatus,
@@ -17,6 +18,8 @@ import type {
   StoryStreamEvent,
   StoryTranscribeResponse,
   TTSEnginesResponse,
+  ThumbnailInfo,
+  VideoTemplateConfig,
 } from "../types";
 
 export class ApiError extends Error {
@@ -281,6 +284,7 @@ export async function startNarratorSynthesis(
     voice: string;
     speed: number;
     options: Record<string, unknown>;
+    intro_text?: string;
   },
 ): Promise<JobResponse> {
   return request<JobResponse>(
@@ -294,12 +298,16 @@ export async function startNarratorSynthesis(
 
 export function getNarratorAudioUrl(
   projectId: string,
-  kind: "narration" | "sample" = "narration",
+  kind: "narration" | "sample" | "intro" = "narration",
   file?: string,
 ): string {
   const params = new URLSearchParams({ kind });
   if (file) params.set("file", file);
   return `/api/projects/${encodeURIComponent(projectId)}/narrator/audio?${params.toString()}`;
+}
+
+export function getIntroAudioUrl(projectId: string): string {
+  return `/api/projects/${encodeURIComponent(projectId)}/narrator/intro-audio`;
 }
 
 export function subscribeJobEvents(
@@ -371,13 +379,82 @@ export async function resetDefaultBackground(projectId: string): Promise<Backgro
   });
 }
 
+export async function uploadThumbnail(projectId: string, file: File): Promise<ThumbnailInfo> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/video/thumbnail`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) {
+    let payload: Partial<ErrorPayload> = {};
+    try {
+      payload = (await res.json()) as Partial<ErrorPayload>;
+    } catch {
+      payload = {
+        error_code: `HTTP_${res.status}`,
+        message_en: res.statusText || "Thumbnail upload failed",
+        message_vi: res.statusText || "Tải lên ảnh thumbnail thất bại",
+        trace_id: res.headers.get("X-Trace-Id") || "-",
+      };
+    }
+    throw new ApiError(payload, res.status);
+  }
+  return (await res.json()) as ThumbnailInfo;
+}
+
+export async function deleteThumbnail(projectId: string): Promise<ThumbnailInfo> {
+  return request<ThumbnailInfo>(`/api/projects/${encodeURIComponent(projectId)}/video/thumbnail`, {
+    method: "DELETE",
+  });
+}
+
+export function getThumbnailExportUrl(projectId: string, download = false): string {
+  const base = `/api/projects/${encodeURIComponent(projectId)}/video/thumbnail/export`;
+  return download ? `${base}?download=true` : base;
+}
+
+export async function uploadBgm(projectId: string, file: File): Promise<BgmInfo> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/video/bgm`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) {
+    let payload: Partial<ErrorPayload> = {};
+    try {
+      payload = (await res.json()) as Partial<ErrorPayload>;
+    } catch {
+      payload = {
+        error_code: `HTTP_${res.status}`,
+        message_en: res.statusText || "BGM upload failed",
+        message_vi: res.statusText || "Tải lên nhạc nền thất bại",
+        trace_id: res.headers.get("X-Trace-Id") || "-",
+      };
+    }
+    throw new ApiError(payload, res.status);
+  }
+  return (await res.json()) as BgmInfo;
+}
+
+export async function deleteBgm(projectId: string): Promise<BgmInfo> {
+  return request<BgmInfo>(`/api/projects/${encodeURIComponent(projectId)}/video/bgm`, {
+    method: "DELETE",
+  });
+}
+
 export async function startVideoRender(
   projectId: string,
   exportPreset: ExportPreset,
+  videoTemplate?: Partial<VideoTemplateConfig>,
 ): Promise<JobResponse> {
   return request<JobResponse>(`/api/projects/${encodeURIComponent(projectId)}/video/render`, {
     method: "POST",
-    body: JSON.stringify({ export_preset: exportPreset }),
+    body: JSON.stringify({
+      export_preset: exportPreset,
+      ...(videoTemplate ? { video_template: videoTemplate } : {}),
+    }),
   });
 }
 

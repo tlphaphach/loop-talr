@@ -29,6 +29,8 @@ class RenderResult:
     loop_count: int
     used_preframe: bool
     duration_ms: int
+    output_thumbnail_path: str | None = None
+    effective_intro_sec: float = 0.0
 
 
 ProgressCallback = Callable[[str, float, str, str, dict[str, Any] | None], None]
@@ -47,4 +49,5 @@ class VideoComposer(Protocol):
         audio_duration_sec: float,
         on_progress: ProgressCallback | None = None,
         cancel_event: Any = None,
+        **kwargs: Any,
     ) -> RenderResult: ...

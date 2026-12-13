@@ -53,6 +53,12 @@ hiddenimports = (
     + [
         "aiosqlite",
         "imageio_ffmpeg",
+        "PIL",
+        "PIL.Image",
+        "PIL.ImageDraw",
+        "PIL.ImageFilter",
+        "PIL.ImageFont",
+        "PIL.ImageOps",
         "webview",
         "multipart",
         "python_multipart",

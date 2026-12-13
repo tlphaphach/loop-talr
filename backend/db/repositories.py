@@ -20,6 +20,13 @@ def _row_to_project(row: Any) -> dict[str, Any]:
         data["tts_options"] = json.loads(raw_opts) if raw_opts else {}
     except json.JSONDecodeError:
         data["tts_options"] = {}
+    raw_tpl = data.pop("video_template_json", "{}")
+    try:
+        data["video_template"] = json.loads(raw_tpl) if raw_tpl else {}
+    except json.JSONDecodeError:
+        data["video_template"] = {}
+    if data.get("intro_text") is None:
+        data["intro_text"] = ""
     if not data.get("target_words"):
         data["target_words"] = 2500
     return data
@@ -78,6 +85,13 @@ class ProjectRepository:
             "tts_speed",
             "audio_path",
             "audio_duration_sec",
+            "intro_text",
+            "intro_audio_path",
+            "intro_audio_duration_sec",
+            "bgm_audio_path",
+            "bgm_audio_duration_sec",
+            "thumbnail_path",
+            "output_thumbnail_path",
             "bg_video_path",
             "export_preset",
             "output_video_path",
@@ -85,8 +99,28 @@ class ProjectRepository:
         for key, value in fields.items():
             if key == "tts_options":
                 updates["tts_options_json"] = json.dumps(value or {}, ensure_ascii=False)
+            elif key == "video_template":
+                if hasattr(value, "model_dump"):
+                    updates["video_template_json"] = json.dumps(value.model_dump(), ensure_ascii=False)
+                else:
+                    updates["video_template_json"] = json.dumps(value or {}, ensure_ascii=False)
             elif key in allowed:
                 updates[key] = value
+
+        if "intro_text" in updates:
+            intro_text = (updates["intro_text"] or "").strip()
+            intro_words = len(intro_text.split()) if intro_text else 0
+            if intro_words > 100:
+                raise AppError(
+                    error_code="INTRO_TEXT_TOO_LONG",
+                    status_code=422,
+                    message_en=f"Intro text exceeds the 100-word limit ({intro_words} words).",
+                    message_vi=f"Lời mở đầu vượt quá giới hạn 100 từ ({intro_words} từ).",
+                    suggestion_en="Shorten the intro text to 100 words or fewer.",
+                    suggestion_vi="Hãy rút gọn lời mở đầu xuống còn tối đa 100 từ.",
+                    details={"word_count": intro_words, "max_words": 100},
+                )
+            updates["intro_text"] = intro_text
 
         if "title" in updates and isinstance(updates["title"], str):
             updates["title"] = updates["title"].strip() or existing["title"]

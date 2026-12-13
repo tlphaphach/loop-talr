@@ -5,6 +5,30 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 
+class VideoTemplateConfig(BaseModel):
+    enabled: bool = False
+    channel_name: str = Field(default="", max_length=120)
+    bg_fill_mode: Literal["black", "blur"] = "blur"
+    blur_strength: int = Field(default=28, ge=5, le=60)
+    channel_position: Literal["top_left", "top_right", "bottom_left"] = "top_left"
+    channel_font_size: int = Field(default=48, ge=20, le=96)
+    channel_text_color: str = "#FFFFFF"
+    channel_stroke_color: str = "#000000"
+    channel_stroke_width: int = Field(default=4, ge=0, le=12)
+    channel_shadow: bool = True
+    channel_margin_x: int = Field(default=48, ge=16, le=200)
+    channel_margin_y: int = Field(default=40, ge=16, le=200)
+    subscribe_style: Literal["state_toggle", "bounce", "pulse", "none"] = "state_toggle"
+    subscribe_scale: float = Field(default=1.0, ge=0.6, le=1.6)
+    subscribe_margin_x: int = Field(default=48, ge=16, le=200)
+    subscribe_margin_y: int = Field(default=44, ge=16, le=200)
+    thumbnail_intro_enabled: bool = True
+    thumbnail_intro_sec: float = Field(default=2.0, ge=1.0, le=10.0)
+    thumbnail_fit_mode: Literal["cover", "contain_blur", "contain_black"] = "cover"
+    bgm_volume: int = Field(default=15, ge=1, le=50)
+    bgm_start_mode: Literal["from_start", "after_intro"] = "from_start"
+
+
 class ProjectCreate(BaseModel):
     title: str | None = Field(default=None, max_length=200)
     story_source: Literal["ai", "paste"] = "ai"
@@ -27,6 +51,14 @@ class ProjectUpdate(BaseModel):
     tts_options: dict[str, Any] | None = None
     audio_path: str | None = None
     audio_duration_sec: float | None = Field(default=None, ge=0)
+    intro_text: str | None = None
+    intro_audio_path: str | None = None
+    intro_audio_duration_sec: float | None = Field(default=None, ge=0)
+    bgm_audio_path: str | None = None
+    bgm_audio_duration_sec: float | None = Field(default=None, ge=0)
+    thumbnail_path: str | None = None
+    output_thumbnail_path: str | None = None
+    video_template: VideoTemplateConfig | dict[str, Any] | None = None
     bg_video_path: str | None = None
     export_preset: Literal["keep_original", "youtube_16_9", "tiktok_9_16"] | None = None
     output_video_path: str | None = None
@@ -51,6 +83,14 @@ class ProjectResponse(BaseModel):
     tts_options: dict[str, Any]
     audio_path: str | None
     audio_duration_sec: float | None
+    intro_text: str = ""
+    intro_audio_path: str | None = None
+    intro_audio_duration_sec: float | None = None
+    bgm_audio_path: str | None = None
+    bgm_audio_duration_sec: float | None = None
+    thumbnail_path: str | None = None
+    output_thumbnail_path: str | None = None
+    video_template: dict[str, Any] = Field(default_factory=dict)
     bg_video_path: str | None
     export_preset: str
     output_video_path: str | None
@@ -154,6 +194,7 @@ class NarratorGenerateRequest(BaseModel):
     voice: str
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
     options: dict[str, Any] = Field(default_factory=dict)
+    intro_text: str | None = None
 
 
 class TTSEnginesResponse(BaseModel):
@@ -164,6 +205,23 @@ class TTSEnginesResponse(BaseModel):
 class TTSDownloadRequest(BaseModel):
     voice: str | None = None
     force_replace: bool = False
+
+
+class ThumbnailInfoResponse(BaseModel):
+    present: bool = False
+    filename: str | None = None
+    preview_url: str | None = None
+    export_url: str | None = None
+    download_url: str | None = None
+    width: int | None = None
+    height: int | None = None
+
+
+class BgmInfoResponse(BaseModel):
+    present: bool = False
+    filename: str | None = None
+    audio_url: str | None = None
+    duration_sec: float | None = None
 
 
 class BackgroundInfoResponse(BaseModel):
@@ -177,14 +235,19 @@ class BackgroundInfoResponse(BaseModel):
     codec: str
     file_size_bytes: int
     audio_duration_sec: float | None = None
+    intro_audio_duration_sec: float | None = None
     loop_count: int
     export_preset: Literal["keep_original", "youtube_16_9", "tiktok_9_16"]
     output_ready: bool = False
     output_url: str | None = None
+    thumbnail: ThumbnailInfoResponse = Field(default_factory=ThumbnailInfoResponse)
+    bgm: BgmInfoResponse = Field(default_factory=BgmInfoResponse)
+    video_template: VideoTemplateConfig = Field(default_factory=VideoTemplateConfig)
 
 
 class VideoRenderRequest(BaseModel):
     export_preset: Literal["keep_original", "youtube_16_9", "tiktok_9_16"] | None = None
+    video_template: VideoTemplateConfig | None = None
 
 
 class StepTimingItem(BaseModel):
@@ -207,6 +270,9 @@ class OutputVideoInfo(BaseModel):
     fps: float | None = None
     file_size_bytes: int | None = None
     export_preset: str
+    output_thumbnail_url: str | None = None
+    output_thumbnail_download_url: str | None = None
+    output_thumbnail_path: str | None = None
 
 
 class ProjectReportResponse(BaseModel):

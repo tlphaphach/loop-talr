@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Check,
   Clock,
+  Download,
   Hourglass,
   Loader2,
   Play,
@@ -15,6 +16,7 @@ import {
   cancelJob,
   getOutputVideoUrl,
   getProject,
+  getThumbnailExportUrl,
   startVideoRender,
   subscribeJobEvents,
 } from "../api/client";
@@ -165,7 +167,15 @@ export function RenderStep({
   const stage = jobEvent?.stage || (isCompleted ? "completed" : "queued");
 
   const stages = useMemo(() => {
-    const order = ["validating_inputs", "preframing", "rendering_video", "verifying_output", "completed"];
+    const order = [
+      "validating_inputs",
+      "generating_overlays",
+      "mixing_audio",
+      "preframing",
+      "rendering_video",
+      "verifying_output",
+      "completed",
+    ];
     const currentIdx = order.indexOf(stage);
 
     const resolveStatus = (targetStage: string): "done" | "in_progress" | "pending" => {
@@ -177,13 +187,20 @@ export function RenderStep({
       return "pending";
     };
 
-    return [
+    const items = [
       { id: "validating_inputs", label: t("render.stageValidate"), state: resolveStatus("validating_inputs") },
+      ...(project.video_template?.enabled || project.thumbnail_path
+        ? [{ id: "generating_overlays", label: t("render.stageOverlays"), state: resolveStatus("generating_overlays") }]
+        : []),
+      ...(project.intro_audio_path || project.bgm_audio_path || project.thumbnail_path
+        ? [{ id: "mixing_audio", label: t("render.stageMixAudio"), state: resolveStatus("mixing_audio") }]
+        : []),
       { id: "preframing", label: t("render.stagePreframe"), state: resolveStatus("preframing") },
       { id: "rendering_video", label: t("render.stageLoop"), state: resolveStatus("rendering_video") },
       { id: "verifying_output", label: t("render.stageVerify"), state: resolveStatus("verifying_output") },
     ];
-  }, [stage, isCompleted, activeJobId, t]);
+    return items;
+  }, [stage, isCompleted, activeJobId, project.video_template, project.thumbnail_path, project.intro_audio_path, project.bgm_audio_path, t]);
 
   const statusText = jobEvent
     ? lang === "vi"
@@ -289,12 +306,36 @@ export function RenderStep({
 
         {/* Bounded Output Player when Completed */}
         {isCompleted && project.output_video_path && (
-          <div className="max-w-3xl mx-auto pt-2">
+          <div className="max-w-3xl mx-auto pt-2 space-y-4">
             <VideoFrame
               src={`${getOutputVideoUrl(project.id)}?t=${encodeURIComponent(project.updated_at)}`}
               aspectPreset={project.export_preset || "keep_original"}
               controls
             />
+
+            {project.output_thumbnail_path && (
+              <div className="rounded-2xl bg-hero border border-hero-border p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <img
+                    src={`${getThumbnailExportUrl(project.id)}?t=${encodeURIComponent(project.updated_at)}`}
+                    alt="1280x720 Thumbnail"
+                    className="w-24 h-14 rounded-lg object-cover border border-warm-border shrink-0"
+                  />
+                  <div>
+                    <p className="font-bold text-ink text-sm">{t("report.thumbnailReady")}</p>
+                    <p className="text-xs text-ink-muted">1280×720 JPEG</p>
+                  </div>
+                </div>
+                <a
+                  href={getThumbnailExportUrl(project.id, true)}
+                  download
+                  className="min-h-[42px] px-4 rounded-xl bg-sunny hover:bg-sunny-hover text-ink text-sm font-bold inline-flex items-center gap-2 transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{t("report.downloadThumbnail")}</span>
+                </a>
+              </div>
+            )}
           </div>
         )}
 

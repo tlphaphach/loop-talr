@@ -387,6 +387,31 @@ export function ReportPage({
             </div>
           )}
 
+          {/* Exported 1280x720 YouTube Thumbnail */}
+          {out?.output_thumbnail_download_url && out?.output_thumbnail_url && (
+            <div className="rounded-xl bg-hero border border-hero-border p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <img
+                  src={`${out.output_thumbnail_url}?t=${encodeURIComponent(project.updated_at)}`}
+                  alt="1280x720 Thumbnail"
+                  className="w-24 h-14 rounded-lg object-cover border border-warm-border shrink-0"
+                />
+                <div>
+                  <p className="text-sm font-bold text-ink">{t("report.thumbnailReady")}</p>
+                  <p className="text-xs text-ink-muted">1280×720 JPEG</p>
+                </div>
+              </div>
+              <a
+                href={out.output_thumbnail_download_url}
+                download
+                className="min-h-[42px] px-4 rounded-xl bg-sunny hover:bg-sunny-hover text-ink text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                <span>{t("report.downloadThumbnail")}</span>
+              </a>
+            </div>
+          )}
+
           {/* Output Path + Copy */}
           <div className="rounded-xl bg-canvas border border-warm-border px-4 py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">

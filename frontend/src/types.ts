@@ -5,6 +5,64 @@ export type StorySource = "ai" | "paste";
 export type StoryLength = "short" | "medium" | "long";
 export type ExportPreset = "keep_original" | "youtube_16_9" | "tiktok_9_16";
 
+export type BgFillMode = "black" | "blur";
+export type ChannelPosition = "top_left" | "top_right" | "bottom_left";
+export type SubscribeStyle = "state_toggle" | "bounce" | "pulse" | "none";
+export type ThumbnailFitMode = "cover" | "contain_blur" | "contain_black";
+export type BgmStartMode = "from_start" | "after_intro";
+
+export interface VideoTemplateConfig {
+  enabled: boolean;
+  channel_name: string;
+  bg_fill_mode: BgFillMode;
+  blur_strength: number;
+  channel_position: ChannelPosition;
+  channel_font_size: number;
+  channel_text_color: string;
+  channel_stroke_color: string;
+  channel_stroke_width: number;
+  channel_shadow: boolean;
+  channel_margin_x: number;
+  channel_margin_y: number;
+  subscribe_style: SubscribeStyle;
+  subscribe_scale: number;
+  subscribe_margin_x: number;
+  subscribe_margin_y: number;
+  thumbnail_intro_enabled: boolean;
+  thumbnail_intro_sec: number;
+  thumbnail_fit_mode: ThumbnailFitMode;
+  bgm_volume: number;
+  bgm_start_mode: BgmStartMode;
+}
+
+export interface ChannelPreset {
+  id: string;
+  channel_name: string;
+  bg_fill_mode: BgFillMode;
+  channel_position: ChannelPosition;
+  channel_font_size: number;
+  channel_text_color: string;
+  channel_stroke_color: string;
+  subscribe_style: SubscribeStyle;
+}
+
+export interface ThumbnailInfo {
+  present: boolean;
+  filename: string | null;
+  preview_url: string | null;
+  export_url: string | null;
+  download_url: string | null;
+  width: number | null;
+  height: number | null;
+}
+
+export interface BgmInfo {
+  present: boolean;
+  filename: string | null;
+  audio_url: string | null;
+  duration_sec: number | null;
+}
+
 export interface Project {
   id: string;
   title: string;
@@ -24,6 +82,14 @@ export interface Project {
   tts_options: Record<string, unknown>;
   audio_path: string | null;
   audio_duration_sec: number | null;
+  intro_text: string;
+  intro_audio_path: string | null;
+  intro_audio_duration_sec: number | null;
+  bgm_audio_path: string | null;
+  bgm_audio_duration_sec: number | null;
+  thumbnail_path: string | null;
+  output_thumbnail_path: string | null;
+  video_template: Partial<VideoTemplateConfig>;
   bg_video_path: string | null;
   export_preset: ExportPreset;
   output_video_path: string | null;
@@ -43,6 +109,8 @@ export interface ProjectUpdatePayload {
   tts_voice?: string | null;
   tts_speed?: number;
   tts_options?: Record<string, unknown>;
+  intro_text?: string;
+  video_template?: Partial<VideoTemplateConfig>;
   export_preset?: ExportPreset;
 }
 
@@ -251,10 +319,14 @@ export interface BackgroundInfo {
   codec: string;
   file_size_bytes: number;
   audio_duration_sec: number | null;
+  intro_audio_duration_sec?: number | null;
   loop_count: number;
   export_preset: ExportPreset;
   output_ready: boolean;
   output_url: string | null;
+  thumbnail?: ThumbnailInfo;
+  bgm?: BgmInfo;
+  video_template?: VideoTemplateConfig;
 }
 
 export interface StepTimingItem {
@@ -277,6 +349,9 @@ export interface OutputVideoInfo {
   fps: number | null;
   file_size_bytes: number | null;
   export_preset: ExportPreset;
+  output_thumbnail_url?: string | null;
+  output_thumbnail_download_url?: string | null;
+  output_thumbnail_path?: string | null;
 }
 
 export interface ProjectReport {

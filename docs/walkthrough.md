@@ -53,13 +53,16 @@ Opening or creating a project brings you into the focused **5-Stage Wizard**, de
      - **Auto-Remembered Settings**: Your preferred TTS engine, voice, reading speed, and options are saved globally and pre-filled automatically on every new or resumed project.
      - **VieNeu-TTS Default & On-Demand Download/Replace**: **VieNeu-TTS** (`48 kHz` ONNX/CPU, 25 Vietnamese voices, default `Hải Đăng`) is selected by default alongside **Piper TTS** (`Ready · Offline` / `Downloads on First Use`), with **Valtec-TTS** and **Vbee TTS** (`Coming Soon`), all managed by a Single-Model RAM Manager. Model weights download automatically on first use with live progress and can be replaced or re-downloaded anytime inside the app with zero terminal commands.
      - **Hear Sample, Custom Warm Audio Player & Cancel**: Preview a 15-word Vietnamese sample with the built-in warm audio player before clicking **`Confirm & Generate Narration`**, which synthesizes long-form stories (30–45 min safe) sentence-by-sentence to disk with live SSE progress, a **Cancel** button during active generation, and Under-the-Hood diagnostics.
+     - **Optional Intro Voice-Over (≤100 words)**: Enter a short spoken hook in the **Intro Voice-Over** box before generating; Step 2 synthesizes `intro_narration.wav` using the same voice & speed so it plays over your Step 3 thumbnail intro.
 
 ![LoopTalr Step 2 Narrator](screenshots/narrator.png)
 
-   - **Step 3 — Background (Live!)**:
-     - Preview the built-in talking-mascot loop (`1280×720`) or drag-and-drop your own custom background video (`.mp4`, `.mov`, `.mkv`, `.webm`), automatically validated with FFmpeg/FFprobe.
-     - See the exact loop multiplier needed to match your narration's playback duration.
-     - Pick an export preset: **Keep Original** (fastest stream-copy loop), **YouTube (16:9)** (`1920×1080` safe-contained with zero cropping), or **TikTok (9:16)** (`1080×1920` safe-contained vertical frame), then click **`Start Rendering Video`**.
+   - **Step 3 — Background & YouTube Video Template (Live!)**:
+     - Preview the built-in talking-mascot loop (`1280×720`) or drag-and-drop your own custom background video (`.mp4`, `.mov`, `.mkv`, `.webm`) in **any aspect ratio** (`9:16`, `1:1`, `4:3`, `16:9`), automatically validated with FFmpeg/FFprobe.
+     - Enable **YouTube 16:9 Video Template** for an instant live 16:9 preview: center your video without cropping over **Blurred Video** or **Black Bars**, add an auto-fitting Vietnamese **Channel Name** (with **Saved Channels** presets for 1-click reuse), and display a continuously looping English **`Subscribe` / `Subscribed`** badge in the bottom-right corner.
+     - **Thumbnail Intro & 1280×720 Export**: Upload a thumbnail image (`.jpg`, `.png`, `.webp`), adjust the **1s–10s** intro duration via slider or numeric input (automatically using Step 2's intro voice-over when present), and export a ready-to-upload **`thumbnail_1280x720.jpg`** alongside your MP4.
+     - **Background Music (Optional)**: Upload `.mp3`/`.wav`/`.m4a`/`.aac`/`.ogg`/`.flac` background music, adjust volume between **1%–50%** (while TTS voice-over always stays at 100%), and choose **Start from beginning** or **Start after thumbnail intro**.
+     - Pick an export preset (**Keep Original**, **YouTube 16:9**, or **TikTok 9:16**), then click **`Start Rendering Video`**.
 
 ![LoopTalr Step 3 Background](screenshots/background.png)
 
@@ -72,7 +75,7 @@ Opening or creating a project brings you into the focused **5-Stage Wizard**, de
    - **Step 5 — Report (Live!)**:
      - Inspect **Total Workflow Time**, **AI Tokens Used** (or `N/A (Pasted)` when pasted without AI), and **Final Video** summary cards (duration, file size, resolution, and export preset).
      - View the **Per-Step Time Breakdown** across all four stages (*Story → Narrator → Background → Render*).
-     - Watch your finished MP4 inside the strictly bounded **Final Video Preview** player, copy the local file path, click **`Download MP4`**, or click **`Open Output Folder`** to jump directly to your project folder in Finder / Explorer / your file manager.
+     - Watch your finished MP4 inside the strictly bounded **Final Video Preview** player, copy the local file path, click **`Download MP4`**, download your exported **`1280×720` YouTube Thumbnail**, or click **`Open Output Folder`** to jump directly to your project folder in Finder / Explorer / your file manager.
      - Rework any earlier step, return to **Projects**, or start a **`+ New Project`**.
 
 ![LoopTalr Step 5 Report](screenshots/report.png)

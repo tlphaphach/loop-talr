@@ -173,6 +173,8 @@ class TTSManager:
         on_progress: ProgressCallback | None = None,
         on_download_progress: Callable[[int, int, str], Any] | None = None,
         cancel_event: threading.Event | None = None,
+        output_filename: str = "narration.wav",
+        chunks_subdir: str = "tts_chunks",
     ) -> dict[str, Any]:
         chunks = split_into_chunks(text)
         if not chunks:
@@ -200,7 +202,7 @@ class TTSManager:
         )
         config_hash = hashlib.sha256(sig_payload.encode("utf-8")).hexdigest()[:12]
 
-        chunks_root = storage.project_tmp_dir(project_id) / "tts_chunks"
+        chunks_root = storage.project_tmp_dir(project_id) / chunks_subdir
         chunks_dir = chunks_root / config_hash
         chunks_dir.mkdir(parents=True, exist_ok=True)
 
@@ -242,7 +244,7 @@ class TTSManager:
         if cancel_event and cancel_event.is_set():
             raise asyncio.CancelledError("TTS synthesis cancelled")
 
-        out_wav = storage.ensure_project_dir(project_id) / "narration.wav"
+        out_wav = storage.ensure_project_dir(project_id) / output_filename
         duration_sec = await asyncio.to_thread(concat_wav_chunks, chunk_paths, out_wav, ffmpeg_path)
 
         # Clean up temporary chunks after successful merge

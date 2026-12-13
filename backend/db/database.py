@@ -24,6 +24,14 @@ CREATE TABLE IF NOT EXISTS projects (
     tts_options_json TEXT NOT NULL DEFAULT '{}',
     audio_path TEXT,
     audio_duration_sec REAL,
+    intro_text TEXT NOT NULL DEFAULT '',
+    intro_audio_path TEXT,
+    intro_audio_duration_sec REAL,
+    bgm_audio_path TEXT,
+    bgm_audio_duration_sec REAL,
+    thumbnail_path TEXT,
+    output_thumbnail_path TEXT,
+    video_template_json TEXT NOT NULL DEFAULT '{}',
     bg_video_path TEXT,
     export_preset TEXT NOT NULL DEFAULT 'keep_original',
     output_video_path TEXT,
@@ -97,13 +105,25 @@ class Database:
         await self._conn.execute("PRAGMA journal_mode=WAL;")
         await self._conn.execute("PRAGMA foreign_keys=ON;")
         await self._conn.executescript(SCHEMA_SQL)
-        # Idempotent migration for existing databases missing target_words
+        # Idempotent migrations for existing databases
         cursor = await self._conn.execute("PRAGMA table_info(projects)")
         cols = {row["name"] for row in await cursor.fetchall()}
-        if "target_words" not in cols:
-            await self._conn.execute(
-                "ALTER TABLE projects ADD COLUMN target_words INTEGER NOT NULL DEFAULT 2500"
-            )
+        migrations = [
+            ("target_words", "INTEGER NOT NULL DEFAULT 2500"),
+            ("intro_text", "TEXT NOT NULL DEFAULT ''"),
+            ("intro_audio_path", "TEXT"),
+            ("intro_audio_duration_sec", "REAL"),
+            ("bgm_audio_path", "TEXT"),
+            ("bgm_audio_duration_sec", "REAL"),
+            ("thumbnail_path", "TEXT"),
+            ("output_thumbnail_path", "TEXT"),
+            ("video_template_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ]
+        for col_name, col_def in migrations:
+            if col_name not in cols:
+                await self._conn.execute(
+                    f"ALTER TABLE projects ADD COLUMN {col_name} {col_def}"
+                )
         try:
             await self._conn.execute(
                 "CREATE VIRTUAL TABLE IF NOT EXISTS story_scene_fts "

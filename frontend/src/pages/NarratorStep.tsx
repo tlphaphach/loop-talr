@@ -17,6 +17,7 @@ import {
 import {
   ApiError,
   cancelJob,
+  getIntroAudioUrl,
   getNarratorAudioUrl,
   getProject,
   getTTSEngines,
@@ -87,6 +88,7 @@ export function NarratorStep({
   const [selectedVoice, setSelectedVoice] = useState<string>(project.tts_voice || "Hải Đăng");
   const [speed, setSpeed] = useState<number>(project.tts_speed || 1.0);
   const [options, setOptions] = useState<Record<string, unknown>>(project.tts_options || { natural_pause: true });
+  const [introText, setIntroText] = useState<string>(project.intro_text || "");
 
   const [downloadingModel, setDownloadingModel] = useState(false);
   const [sampling, setSampling] = useState(false);
@@ -152,6 +154,7 @@ export function NarratorStep({
     }
 
     load();
+    setIntroText(project.intro_text || "");
     return () => {
       cancelled = true;
     };
@@ -290,9 +293,12 @@ export function NarratorStep({
     }
   };
 
+  const introWordCount = introText.trim() ? introText.trim().split(/\s+/).length : 0;
+  const introTooLong = introWordCount > 100;
+
   const handleGenerateNarration = async () => {
     if (!currentEngine || currentEngine.status !== "ready") return;
-    if (!project.story_text.trim()) return;
+    if (!project.story_text.trim() || introTooLong) return;
     stopSampleAudio();
     onError(null);
     setGenerating(true);
@@ -305,6 +311,7 @@ export function NarratorStep({
         voice: selectedVoice,
         speed,
         options,
+        intro_text: introText.trim(),
       });
       setActiveJobId(job.job_id);
       setCancelling(false);
@@ -367,6 +374,9 @@ export function NarratorStep({
   const isEngineReady = currentEngine?.status === "ready";
   const narrationUrl = project.audio_path
     ? `${getNarratorAudioUrl(project.id, "narration")}&t=${encodeURIComponent(project.updated_at)}`
+    : null;
+  const introAudioUrl = project.intro_audio_path
+    ? `${getIntroAudioUrl(project.id)}?t=${encodeURIComponent(project.updated_at)}`
     : null;
 
   return (
@@ -604,6 +614,46 @@ export function NarratorStep({
         </section>
       )}
 
+      {/* Optional Intro Voice-Over (Max 100 Words) */}
+      <section className="bg-card border border-warm-border rounded-2xl p-6 shadow-soft space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-ink">{t("narrator.introTitle")}</h3>
+            <p className="text-xs text-ink-muted">{t("narrator.introHint")}</p>
+          </div>
+          <span
+            className={`px-3 py-1 rounded-full text-xs font-bold ${
+              introTooLong
+                ? "bg-coral-bg text-coral-text border border-coral/40"
+                : "bg-hero border border-hero-border text-ink"
+            }`}
+          >
+            {introWordCount} / 100 {t("narrator.introWordsUnit")}
+          </span>
+        </div>
+
+        <textarea
+          rows={3}
+          value={introText}
+          onChange={(e) => setIntroText(e.target.value)}
+          onBlur={() => {
+            if (!introTooLong && introText.trim() !== (project.intro_text || "").trim()) {
+              void onUpdateProject({ intro_text: introText.trim() });
+            }
+          }}
+          placeholder={t("narrator.introPlaceholder")}
+          className={`w-full rounded-xl bg-canvas border px-4 py-3 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 ${
+            introTooLong
+              ? "border-coral focus:ring-coral/30"
+              : "border-warm-border focus:ring-sunny/40"
+          }`}
+        />
+
+        {introTooLong && (
+          <p className="text-xs font-bold text-coral-text">{t("narrator.introLimitExceeded")}</p>
+        )}
+      </section>
+
       {/* Live SSE Synthesis & Download Progress */}
       {(downloadingModel || generating || (jobEvent && jobEvent.status === "running")) && (
         <section className="bg-card border border-warm-border rounded-2xl p-6 shadow-soft space-y-4">
@@ -672,18 +722,34 @@ export function NarratorStep({
 
       {/* Generated Narration Audio Player */}
       {narrationUrl && !generating && (
-        <section className="bg-sage-bg border border-sage-border rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 className="w-6 h-6 text-sage shrink-0" />
-            <div>
-              <p className="font-bold text-ink">{t("narrator.narrationReady")}</p>
-              <p className="text-sm text-sage-text font-medium">
-                {t("narrator.durationLabel")}: {formatDuration(project.audio_duration_sec)}
-              </p>
+        <div className="space-y-3">
+          {introAudioUrl && (
+            <section className="bg-hero border border-hero-border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <CheckCircle2 className="w-5 h-5 text-sage shrink-0" />
+                <div>
+                  <p className="font-bold text-ink text-sm">{t("narrator.introReady")}</p>
+                  <p className="text-xs text-ink-muted font-medium">
+                    {t("narrator.durationLabel")}: {formatDuration(project.intro_audio_duration_sec)}
+                  </p>
+                </div>
+              </div>
+              <AudioPlayer src={introAudioUrl} compact />
+            </section>
+          )}
+          <section className="bg-sage-bg border border-sage-border rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <CheckCircle2 className="w-6 h-6 text-sage shrink-0" />
+              <div>
+                <p className="font-bold text-ink">{t("narrator.narrationReady")}</p>
+                <p className="text-sm text-sage-text font-medium">
+                  {t("narrator.durationLabel")}: {formatDuration(project.audio_duration_sec)}
+                </p>
+              </div>
             </div>
-          </div>
-          <AudioPlayer src={narrationUrl} />
-        </section>
+            <AudioPlayer src={narrationUrl} />
+          </section>
+        </div>
       )}
 
       {/* Bottom Action Bar */}
@@ -718,7 +784,7 @@ export function NarratorStep({
             <>
               <button
                 type="button"
-                disabled={downloadingModel || !isEngineReady || !hasStory}
+                disabled={downloadingModel || !isEngineReady || !hasStory || introTooLong}
                 onClick={handleGenerateNarration}
                 className="min-h-[48px] px-5 rounded-xl bg-card border border-warm-border hover:bg-hero text-ink font-bold inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
               >
@@ -736,7 +802,7 @@ export function NarratorStep({
           ) : (
             <button
               type="button"
-              disabled={downloadingModel || generating || !isEngineReady || !hasStory}
+              disabled={downloadingModel || generating || !isEngineReady || !hasStory || introTooLong}
               onClick={handleGenerateNarration}
               className="min-h-[48px] px-6 rounded-xl bg-sunny hover:bg-sunny-hover text-ink font-bold inline-flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
             >

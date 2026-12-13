@@ -5,24 +5,41 @@ import {
   ArrowRight,
   CheckCircle2,
   Film,
+  Image as ImageIcon,
   Loader2,
   Monitor,
+  Music,
   RefreshCw,
   Repeat,
   Smartphone,
+  Trash2,
   UploadCloud,
   Zap,
 } from "lucide-react";
 import {
   ApiError,
+  deleteBgm,
+  deleteThumbnail,
   getBackgroundInfo,
   resetDefaultBackground,
   startVideoRender,
+  uploadBgm,
   uploadCustomBackground,
+  uploadThumbnail,
 } from "../api/client";
+import { DEFAULT_VIDEO_TEMPLATE, TemplateControlsPanel } from "../components/TemplateControlsPanel";
+import { TemplatePreviewCanvas } from "../components/TemplatePreviewCanvas";
 import { VideoFrame } from "../components/VideoFrame";
 import { useI18n } from "../i18n/I18nContext";
-import type { BackgroundInfo, ExportPreset, Project, ProjectUpdatePayload } from "../types";
+import type {
+  BackgroundInfo,
+  BgmInfo,
+  ExportPreset,
+  Project,
+  ProjectUpdatePayload,
+  ThumbnailInfo,
+  VideoTemplateConfig,
+} from "../types";
 
 interface Props {
   project: Project;
@@ -52,12 +69,27 @@ export function BackgroundStep({
   const [bgInfo, setBgInfo] = useState<BackgroundInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadingThumb, setUploadingThumb] = useState(false);
+  const [uploadingBgm, setUploadingBgm] = useState(false);
   const [starting, setStarting] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [previewNonce, setPreviewNonce] = useState(0);
+  const [thumbNonce, setThumbNonce] = useState(0);
+  const [bgmNonce, setBgmNonce] = useState(0);
+  const [templateConfig, setTemplateConfig] = useState<VideoTemplateConfig>({
+    ...DEFAULT_VIDEO_TEMPLATE,
+    ...(project.video_template || {}),
+  });
+  const [thumbInfo, setThumbInfo] = useState<ThumbnailInfo | null>(null);
+  const [bgmInfo, setBgmInfo] = useState<BgmInfo | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const thumbInputRef = useRef<HTMLInputElement | null>(null);
+  const bgmInputRef = useRef<HTMLInputElement | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
 
-  const selectedPreset: ExportPreset = project.export_preset || "keep_original";
+  const selectedPreset: ExportPreset = templateConfig.enabled
+    ? "youtube_16_9"
+    : project.export_preset || "keep_original";
   const hasNarration = Boolean(project.audio_path && (project.audio_duration_sec || 0) > 0);
 
   useEffect(() => {
@@ -68,6 +100,11 @@ export function BackgroundStep({
         const info = await getBackgroundInfo(project.id);
         if (!cancelled) {
           setBgInfo(info);
+          setThumbInfo(info.thumbnail ?? null);
+          setBgmInfo(info.bgm ?? null);
+          if (info.video_template) {
+            setTemplateConfig({ ...DEFAULT_VIDEO_TEMPLATE, ...info.video_template });
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -126,12 +163,88 @@ export function BackgroundStep({
     }
   };
 
+  const handleTemplateChange = (next: VideoTemplateConfig) => {
+    setTemplateConfig(next);
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      void onUpdateProject({
+        video_template: next,
+        ...(next.enabled && project.export_preset !== "youtube_16_9"
+          ? { export_preset: "youtube_16_9" }
+          : {}),
+      });
+    }, 350);
+  };
+
+  const handleThumbUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingThumb(true);
+    onError(null);
+    try {
+      const res = await uploadThumbnail(project.id, file);
+      setThumbInfo(res);
+      setThumbNonce((n) => n + 1);
+    } catch (err) {
+      onError(err instanceof ApiError ? err : String(err));
+    } finally {
+      setUploadingThumb(false);
+      if (thumbInputRef.current) thumbInputRef.current.value = "";
+    }
+  };
+
+  const handleDeleteThumb = async () => {
+    setUploadingThumb(true);
+    onError(null);
+    try {
+      const res = await deleteThumbnail(project.id);
+      setThumbInfo(res);
+    } catch (err) {
+      onError(err instanceof ApiError ? err : String(err));
+    } finally {
+      setUploadingThumb(false);
+    }
+  };
+
+  const handleBgmUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingBgm(true);
+    onError(null);
+    try {
+      const res = await uploadBgm(project.id, file);
+      setBgmInfo(res);
+      setBgmNonce((n) => n + 1);
+    } catch (err) {
+      onError(err instanceof ApiError ? err : String(err));
+    } finally {
+      setUploadingBgm(false);
+      if (bgmInputRef.current) bgmInputRef.current.value = "";
+    }
+  };
+
+  const handleDeleteBgm = async () => {
+    setUploadingBgm(true);
+    onError(null);
+    try {
+      const res = await deleteBgm(project.id);
+      setBgmInfo(res);
+    } catch (err) {
+      onError(err instanceof ApiError ? err : String(err));
+    } finally {
+      setUploadingBgm(false);
+    }
+  };
+
   const handleStartRender = async () => {
     if (!hasNarration) return;
     setStarting(true);
     onError(null);
     try {
-      const job = await startVideoRender(project.id, selectedPreset);
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+      const job = await startVideoRender(project.id, selectedPreset, templateConfig);
       onRenderStarted(job.job_id);
     } catch (err) {
       onError(err instanceof ApiError ? err : String(err));
@@ -143,6 +256,13 @@ export function BackgroundStep({
   const previewUrl = bgInfo
     ? `${bgInfo.preview_url}?v=${previewNonce}`
     : `/api/projects/${encodeURIComponent(project.id)}/video/background/file`;
+  const thumbPreviewUrl =
+    thumbInfo?.present && thumbInfo.preview_url ? `${thumbInfo.preview_url}?v=${thumbNonce}` : null;
+  const bgmAudioUrl =
+    bgmInfo?.present && bgmInfo.audio_url ? `${bgmInfo.audio_url}?v=${bgmNonce}` : null;
+  const introAudioDur = bgInfo?.intro_audio_duration_sec ?? project.intro_audio_duration_sec ?? null;
+  const effectiveIntroExtended =
+    Boolean(thumbInfo?.present && templateConfig.thumbnail_intro_enabled && introAudioDur && introAudioDur > templateConfig.thumbnail_intro_sec);
 
   const presetCards: Array<{
     id: ExportPreset;
@@ -204,6 +324,12 @@ export function BackgroundStep({
             <div className="aspect-video max-h-[440px] w-full rounded-2xl bg-hero border border-warm-border flex items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-ink-muted" />
             </div>
+          ) : templateConfig.enabled || thumbPreviewUrl ? (
+            <TemplatePreviewCanvas
+              videoSrc={previewUrl}
+              thumbnailSrc={thumbPreviewUrl}
+              config={templateConfig}
+            />
           ) : (
             <VideoFrame
               src={previewUrl}
@@ -330,6 +456,264 @@ export function BackgroundStep({
                 <CheckCircle2 className="w-5 h-5 text-sage shrink-0" />
               )}
             </div>
+          </section>
+
+          {/* YouTube Video Template Controls */}
+          <TemplateControlsPanel config={templateConfig} onChange={handleTemplateChange} />
+
+          {/* Thumbnail Intro (1-10s) & 1280x720 Export */}
+          <section className="bg-card border border-warm-border rounded-2xl p-6 shadow-soft space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-periwinkle-bg flex items-center justify-center shrink-0">
+                  <ImageIcon className="w-4 h-4 text-periwinkle-text" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-ink">{t("background.thumbTitle")}</h2>
+                  <p className="text-xs text-ink-muted">{t("background.thumbDesc")}</p>
+                </div>
+              </div>
+              {thumbInfo?.present && (
+                <button
+                  type="button"
+                  disabled={uploadingThumb}
+                  onClick={handleDeleteThumb}
+                  className="text-xs font-bold text-coral-text hover:underline inline-flex items-center gap-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{t("background.thumbRemove")}</span>
+                </button>
+              )}
+            </div>
+
+            <div
+              onClick={() => thumbInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  thumbInputRef.current?.click();
+                }
+              }}
+              className="rounded-2xl p-3.5 border-2 border-dashed border-warm-border bg-canvas hover:bg-hero/40 cursor-pointer flex items-center gap-3.5 transition-colors"
+            >
+              <input
+                ref={thumbInputRef}
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,image/*"
+                className="hidden"
+                onChange={(e) => void handleThumbUpload(e.target.files?.[0])}
+              />
+              {thumbPreviewUrl ? (
+                <img
+                  src={thumbPreviewUrl}
+                  alt="Thumbnail"
+                  className="w-16 h-10 rounded-lg object-cover border border-warm-border shrink-0"
+                />
+              ) : (
+                <div className="w-11 h-11 rounded-xl bg-card border border-warm-border flex items-center justify-center shrink-0">
+                  {uploadingThumb ? (
+                    <Loader2 className="w-5 h-5 animate-spin text-ink" />
+                  ) : (
+                    <UploadCloud className="w-5 h-5 text-ink-muted" />
+                  )}
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-bold text-ink truncate">
+                  {thumbInfo?.present ? thumbInfo.filename : t("background.thumbUpload")}
+                </div>
+                {thumbInfo?.present && (
+                  <div className="text-xs text-sage-text font-bold">1280×720 JPG</div>
+                )}
+              </div>
+            </div>
+
+            {thumbInfo?.present && (
+              <div className="space-y-3 pt-1">
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span className="text-sm font-bold text-ink">{t("background.thumbIntroEnable")}</span>
+                  <input
+                    type="checkbox"
+                    checked={templateConfig.thumbnail_intro_enabled}
+                    onChange={(e) =>
+                      handleTemplateChange({ ...templateConfig, thumbnail_intro_enabled: e.target.checked })
+                    }
+                    className="accent-sunny w-4 h-4"
+                  />
+                </label>
+
+                {templateConfig.thumbnail_intro_enabled && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-ink-muted">{t("background.thumbIntroDuration")}</span>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          step={0.5}
+                          value={templateConfig.thumbnail_intro_sec}
+                          onChange={(e) => {
+                            const raw = parseFloat(e.target.value);
+                            if (!Number.isNaN(raw)) {
+                              const clamped = Math.max(1, Math.min(10, raw));
+                              handleTemplateChange({ ...templateConfig, thumbnail_intro_sec: clamped });
+                            }
+                          }}
+                          className="w-16 min-h-[34px] px-2 rounded-lg bg-canvas border border-warm-border text-xs font-bold text-ink text-center"
+                        />
+                        <span className="text-xs font-bold text-ink-muted">s</span>
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={10}
+                      step={0.5}
+                      value={templateConfig.thumbnail_intro_sec}
+                      onChange={(e) =>
+                        handleTemplateChange({
+                          ...templateConfig,
+                          thumbnail_intro_sec: parseFloat(e.target.value),
+                        })
+                      }
+                      className="w-full accent-sunny cursor-pointer"
+                    />
+                    {introAudioDur && introAudioDur > 0 && (
+                      <div className="rounded-xl bg-hero border border-hero-border px-3 py-2 text-xs font-bold text-ink">
+                        {effectiveIntroExtended
+                          ? `${t("background.thumbIntroVoiceExtended")} (${introAudioDur.toFixed(1)}s)`
+                          : `${t("background.thumbIntroVoiceActive")} (${introAudioDur.toFixed(1)}s)`}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Background Music (BGM: 1-50% volume, Voice stays 100%) */}
+          <section className="bg-card border border-warm-border rounded-2xl p-6 shadow-soft space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-sage-bg border border-sage-border flex items-center justify-center shrink-0">
+                  <Music className="w-4 h-4 text-sage-text" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-ink">{t("background.bgmTitle")}</h2>
+                  <p className="text-xs text-ink-muted">{t("background.bgmDesc")}</p>
+                </div>
+              </div>
+              {bgmInfo?.present && (
+                <button
+                  type="button"
+                  disabled={uploadingBgm}
+                  onClick={handleDeleteBgm}
+                  className="text-xs font-bold text-coral-text hover:underline inline-flex items-center gap-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{t("background.bgmRemove")}</span>
+                </button>
+              )}
+            </div>
+
+            <div
+              onClick={() => bgmInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  bgmInputRef.current?.click();
+                }
+              }}
+              className="rounded-2xl p-3.5 border-2 border-dashed border-warm-border bg-canvas hover:bg-hero/40 cursor-pointer flex items-center gap-3.5 transition-colors"
+            >
+              <input
+                ref={bgmInputRef}
+                type="file"
+                accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*"
+                className="hidden"
+                onChange={(e) => void handleBgmUpload(e.target.files?.[0])}
+              />
+              <div className="w-11 h-11 rounded-xl bg-card border border-warm-border flex items-center justify-center shrink-0">
+                {uploadingBgm ? (
+                  <Loader2 className="w-5 h-5 animate-spin text-ink" />
+                ) : (
+                  <UploadCloud className="w-5 h-5 text-ink-muted" />
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-bold text-ink truncate">
+                  {bgmInfo?.present ? bgmInfo.filename : t("background.bgmUpload")}
+                </div>
+                {bgmInfo?.present && bgmInfo.duration_sec && (
+                  <div className="text-xs text-ink-muted font-medium">
+                    {formatDuration(bgmInfo.duration_sec)}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {bgmInfo?.present && (
+              <div className="space-y-3 pt-1">
+                {bgmAudioUrl && (
+                  <audio controls src={bgmAudioUrl} className="w-full h-9" />
+                )}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span className="text-ink">{t("background.bgmVolume")}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-sunny text-ink">
+                      {templateConfig.bgm_volume}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={templateConfig.bgm_volume}
+                    onChange={(e) =>
+                      handleTemplateChange({
+                        ...templateConfig,
+                        bgm_volume: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-sunny cursor-pointer"
+                  />
+                  <p className="text-[11px] font-medium text-ink-muted">{t("background.bgmVolumeHint")}</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-bold text-ink">{t("background.bgmStartMode")}</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { id: "from_start", label: t("background.bgmFromStart") },
+                        { id: "after_intro", label: t("background.bgmAfterIntro") },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          handleTemplateChange({ ...templateConfig, bgm_start_mode: opt.id })
+                        }
+                        className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-bold transition-colors ${
+                          templateConfig.bgm_start_mode === opt.id
+                            ? "bg-hero border-sunny text-ink shadow-sm"
+                            : "bg-canvas border-warm-border text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Export Preset Card */}
