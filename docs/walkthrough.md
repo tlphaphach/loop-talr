@@ -17,6 +17,19 @@ LoopTalr is built for Vietnamese storytellers and content creators who want a ca
 
 ## Visual Tour
 
+### 0. Multi-Channel Automated Content Factory (`v2.0`)
+
+LoopTalr v2.0 introduces a **Factory-First Control Plane** so creators can manage multiple YouTube & TikTok channels, batch-import or AI-plan entire series, and automate Story → Narrator → Render → Delivery **100% offline**:
+
+- **Pipeline Board (`Pipeline Board`)**: View every episode across 7 live stages (**Backlog**, **Story**, **Needs Review**, **Narrator**, **Render**, **Completed**, **Failed / DLQ**) in Kanban or Table view. Filter by channel, search, or click **Run All Backlog** to enqueue batches.
+- **Stage-Batched Local Queue**: The live **Queue Status Bar** (`Factory Active` / `Pause` / `Resume`) groups pending `Story` jobs while `Gemma 4 E4B` is warm, unloads LLM before running `Narrator` jobs with `VieNeu-TTS`, and then renders with `FFmpeg`—keeping 8–16 GB RAM laptops fast and OOM-free.
+- **Channel Studio (`Channel Studio`)**: Configure each channel's **Story Profile**, **Voice & Automation** (with per-channel HITL approval gates: `Full Auto`, `Review After Story`, `Review Before Render`, `Review Before Publish`), **16:9 Template & Unified Canvas Stickers**, and reusable **Asset Library** (background loops, BGM tracks, thumbnail templates with round-robin/random rotation).
+- **Batch Intake & AI Series Planner**: Click **`Batch Intake / Series`** to import CSV batches (`title,prompt,target_words,priority`) or generate cohesive multi-episode series plans with the local LLM.
+- **Episode Inspector & Structured Delivery**: Click any episode card to open the **Episode Inspector Drawer**—edit scripts, approve/reject HITL gates, preview narration/MP4, inspect generated Vietnamese SEO metadata (`metadata.json` / `metadata.md`), and open the self-contained delivery folder.
+- **Factory Ops & Dead-Letter Queue (`Factory Ops`)**: Track per-channel throughput, local LLM token usage, and retry failed jobs by `trace_id` in one click.
+
+---
+
 ### 1. Your Story Projects Dashboard
 
 When you open LoopTalr, you land on the **Projects Dashboard**—a clean home base for all your stories:

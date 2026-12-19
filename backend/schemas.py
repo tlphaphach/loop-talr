@@ -330,3 +330,261 @@ class OpenFolderResponse(BaseModel):
     opened: bool
     folder_path: str
     platform: str
+
+
+# ==============================================================================
+# v2.0 Multi-Channel Automated Factory Schemas
+# ==============================================================================
+
+GatePolicy = Literal["full_auto", "review_after_story", "review_before_render", "review_before_publish"]
+AssetRotationMode = Literal["fixed", "round_robin", "random"]
+ChannelAssetType = Literal["bg_video", "bgm", "thumbnail_template", "sticker_image", "sticker_gif"]
+EpisodeStatus = Literal["backlog", "queued", "running", "awaiting_approval", "completed", "failed", "cancelled"]
+PipelineStage = Literal["intake", "story", "narrator", "render", "package", "done"]
+ResourceType = Literal["llm", "tts", "ffmpeg", "io"]
+
+
+class StoryProfile(BaseModel):
+    genre_mode: str = "general"
+    narrative_pov: Literal["third_person", "first_person"] = "third_person"
+    tone: str = "warm_storytelling"
+    target_words: int = Field(default=2500, ge=300, le=100000)
+    prompt_template: str = ""
+    intro_template: str = ""
+
+
+class VoiceProfile(BaseModel):
+    tts_engine: str = "vieneu"
+    tts_voice: str = "Bình (nam miền Bắc)"
+    tts_speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    tts_options: dict[str, Any] = Field(default_factory=dict)
+
+
+class ChannelCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    description: str = Field(default="", max_length=500)
+    story_profile: StoryProfile = Field(default_factory=StoryProfile)
+    voice_profile: VoiceProfile = Field(default_factory=VoiceProfile)
+    video_template: VideoTemplateConfig = Field(default_factory=VideoTemplateConfig)
+    export_preset: Literal["keep_original", "youtube_16_9", "tiktok_9_16"] = "youtube_16_9"
+    gate_policy: GatePolicy = "review_after_story"
+    asset_rotation_mode: AssetRotationMode = "round_robin"
+    schedule_cron: str = ""
+    delivery_dir: str = ""
+    max_retries: int = Field(default=2, ge=0, le=5)
+
+
+class ChannelUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
+    status: Literal["active", "archived"] | None = None
+    story_profile: StoryProfile | dict[str, Any] | None = None
+    voice_profile: VoiceProfile | dict[str, Any] | None = None
+    video_template: VideoTemplateConfig | dict[str, Any] | None = None
+    export_preset: Literal["keep_original", "youtube_16_9", "tiktok_9_16"] | None = None
+    gate_policy: GatePolicy | None = None
+    asset_rotation_mode: AssetRotationMode | None = None
+    schedule_cron: str | None = None
+    delivery_dir: str | None = None
+    max_retries: int | None = Field(default=None, ge=0, le=5)
+    is_paused: bool | None = None
+
+
+class ChannelAssetResponse(BaseModel):
+    id: str
+    channel_id: str
+    asset_type: ChannelAssetType
+    filename: str
+    file_url: str
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    use_count: int = 0
+    created_at: str
+
+
+class ChannelResponse(BaseModel):
+    id: str
+    name: str
+    slug: str
+    description: str = ""
+    status: Literal["active", "archived"] = "active"
+    story_profile: dict[str, Any] = Field(default_factory=dict)
+    voice_profile: dict[str, Any] = Field(default_factory=dict)
+    video_template: dict[str, Any] = Field(default_factory=dict)
+    export_preset: str = "youtube_16_9"
+    gate_policy: GatePolicy = "review_after_story"
+    asset_rotation_mode: AssetRotationMode = "round_robin"
+    schedule_cron: str = ""
+    delivery_dir: str = ""
+    max_retries: int = 2
+    is_paused: bool = False
+    asset_counts: dict[str, int] = Field(default_factory=dict)
+    episode_counts: dict[str, int] = Field(default_factory=dict)
+    created_at: str
+    updated_at: str
+
+
+class EpisodeCreate(BaseModel):
+    channel_id: str
+    title: str = Field(..., min_length=1, max_length=200)
+    prompt_text: str = ""
+    story_text: str = ""
+    story_source: Literal["ai", "paste"] = "ai"
+    target_words: int | None = Field(default=None, ge=300, le=100000)
+    intro_text: str = ""
+    priority: int = Field(default=0, ge=-100, le=100)
+    auto_enqueue: bool = False
+
+
+class EpisodeUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    channel_id: str | None = None
+    priority: int | None = Field(default=None, ge=-100, le=100)
+    story_source: Literal["ai", "paste"] | None = None
+    prompt_text: str | None = None
+    story_text: str | None = None
+    target_words: int | None = Field(default=None, ge=300, le=100000)
+    intro_text: str | None = None
+    tts_engine: str | None = None
+    tts_voice: str | None = None
+    tts_speed: float | None = Field(default=None, ge=0.5, le=2.0)
+    tts_options: dict[str, Any] | None = None
+    export_preset: Literal["keep_original", "youtube_16_9", "tiktok_9_16"] | None = None
+    video_template: VideoTemplateConfig | dict[str, Any] | None = None
+
+
+class EpisodeStageRunResponse(BaseModel):
+    id: int
+    episode_id: str
+    stage_name: str
+    attempt: int
+    status: str
+    trace_id: str
+    started_at: str
+    ended_at: str | None = None
+    duration_ms: int = 0
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    error: dict[str, Any] | None = None
+
+
+class EpisodeResponse(BaseModel):
+    id: str
+    channel_id: str
+    channel_name: str = ""
+    batch_id: str | None = None
+    series_index: int | None = None
+    title: str
+    status: EpisodeStatus
+    current_stage: PipelineStage
+    approval_gate: str | None = None
+    priority: int = 0
+    story_source: str = "ai"
+    prompt_text: str = ""
+    story_text: str = ""
+    word_count: int = 0
+    target_words: int = 2500
+    llm_model: str | None = None
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    tts_engine: str | None = None
+    tts_voice: str | None = None
+    tts_speed: float = 1.0
+    tts_options: dict[str, Any] = Field(default_factory=dict)
+    audio_path: str | None = None
+    audio_url: str | None = None
+    audio_duration_sec: float | None = None
+    intro_text: str = ""
+    intro_audio_path: str | None = None
+    intro_audio_duration_sec: float | None = None
+    bgm_audio_path: str | None = None
+    thumbnail_path: str | None = None
+    output_thumbnail_path: str | None = None
+    thumbnail_url: str | None = None
+    video_template: dict[str, Any] = Field(default_factory=dict)
+    bg_video_path: str | None = None
+    export_preset: str = "youtube_16_9"
+    output_video_path: str | None = None
+    output_video_url: str | None = None
+    seo_metadata: dict[str, Any] = Field(default_factory=dict)
+    delivery_path: str | None = None
+    error_summary: str | None = None
+    last_trace_id: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class BatchImportItem(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    prompt: str = ""
+    story_text: str = ""
+    story_source: Literal["ai", "paste"] | None = None
+    target_words: int | None = Field(default=None, ge=300, le=100000)
+    intro_text: str = ""
+    priority: int = Field(default=0, ge=-100, le=100)
+
+
+class BatchImportRequest(BaseModel):
+    channel_id: str
+    batch_name: str = Field(default="Batch Import", max_length=120)
+    items: list[BatchImportItem] = Field(..., min_length=1, max_length=200)
+    auto_enqueue: bool = False
+
+
+class SeriesPlanRequest(BaseModel):
+    channel_id: str
+    premise: str = Field(..., min_length=5, max_length=4000)
+    num_episodes: int = Field(default=5, ge=2, le=20)
+    target_words: int | None = Field(default=None, ge=300, le=100000)
+    auto_enqueue: bool = False
+
+
+class SeriesPlanResponse(BaseModel):
+    batch_id: str
+    channel_id: str
+    episodes: list[EpisodeResponse]
+    used_llm: bool = False
+
+
+class PipelineJobResponse(BaseModel):
+    id: str
+    episode_id: str
+    episode_title: str = ""
+    channel_id: str
+    channel_name: str = ""
+    stage_name: str
+    resource_type: ResourceType
+    priority: int
+    status: str
+    attempts: int
+    max_attempts: int
+    scheduled_for: str | None = None
+    trace_id: str
+    error: dict[str, Any] | None = None
+    created_at: str
+    updated_at: str
+
+
+class QueueStateResponse(BaseModel):
+    paused: bool
+    active_resource: str | None = None
+    active_job: PipelineJobResponse | None = None
+    counts: dict[str, int] = Field(default_factory=dict)
+    jobs: list[PipelineJobResponse] = Field(default_factory=list)
+
+
+class GateDecisionRequest(BaseModel):
+    note: str = ""
+
+
+class RetryStageRequest(BaseModel):
+    stage_name: Literal["story", "narrator", "render", "package"] | None = None
+
+
+class FactoryAnalyticsResponse(BaseModel):
+    totals_by_status: dict[str, int] = Field(default_factory=dict)
+    total_episodes: int = 0
+    total_channels: int = 0
+    total_prompt_tokens: int = 0
+    total_completion_tokens: int = 0
+    avg_stage_duration_ms: dict[str, float] = Field(default_factory=dict)
+    channel_breakdown: list[dict[str, Any]] = Field(default_factory=list)
+    dlq_jobs: list[PipelineJobResponse] = Field(default_factory=list)

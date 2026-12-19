@@ -13,8 +13,12 @@ from backend.config import Settings
 from backend.core.errors import TraceIdMiddleware, register_exception_handlers
 from backend.core.health import HealthService
 from backend.core.jobs import JobManager
+from backend.core.packager import DeliveryPackager
+from backend.core.pipeline import EpisodePipelineEngine
+from backend.core.scheduler import StageBatchedScheduler
 from backend.core.storage import LocalStorageService
 from backend.db.database import Database
+from backend.db.factory_repos import ChannelRepository, EpisodeRepository, QueueRepository
 from backend.db.repositories import PreferencesRepository, ProjectRepository, StoryMemoryRepository
 from backend.logging_config import setup_logging
 from backend.providers.llm.auto import AutoLLMProvider
@@ -23,7 +27,21 @@ from backend.providers.llm.ollama import OllamaLLMProvider
 from backend.providers.stt.faster_whisper import FasterWhisperSTTProvider
 from backend.providers.tts.manager import TTSManager
 from backend.providers.video.ffmpeg import FFmpegVideoComposer
-from backend.routers import events, health, narrator, preferences, projects, report, story, video
+from backend.routers import (
+    analytics,
+    channels,
+    episodes,
+    events,
+    health,
+    intake,
+    narrator,
+    preferences,
+    projects,
+    queue,
+    report,
+    story,
+    video,
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -36,6 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         db = Database(cfg.db_path)
         await db.connect()
+        await db.run_v2_migration(cfg.data_dir)
 
         storage = LocalStorageService(cfg.outputs_dir)
         ollama_provider = OllamaLLMProvider(
@@ -78,11 +97,46 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         tts_manager = TTSManager(models_dir=cfg.models_dir / "tts")
         app.state.tts_manager = tts_manager
-        app.state.video_composer = FFmpegVideoComposer(ffmpeg_path=health_service._get_ffmpeg_path())
+        video_composer = FFmpegVideoComposer(ffmpeg_path=health_service._get_ffmpeg_path())
+        app.state.video_composer = video_composer
+
+        # v2.0 Multi-Channel Factory Services
+        channels_repo = ChannelRepository(db)
+        episodes_repo = EpisodeRepository(db, max_story_words=cfg.max_story_words)
+        queue_repo = QueueRepository(db)
+        packager = DeliveryPackager(storage)
+        pipeline_engine = EpisodePipelineEngine(
+            settings=cfg,
+            storage=storage,
+            channels_repo=channels_repo,
+            episodes_repo=episodes_repo,
+            story_memory_repo=app.state.story_memory_repo,
+            llm_provider=llm_provider,
+            tts_manager=tts_manager,
+            video_composer=video_composer,
+            packager=packager,
+            ffmpeg_path_fn=health_service._get_ffmpeg_path,
+        )
+        scheduler = StageBatchedScheduler(
+            queue_repo=queue_repo,
+            episodes_repo=episodes_repo,
+            channels_repo=channels_repo,
+            pipeline=pipeline_engine,
+            llm_provider=llm_provider,
+            tts_manager=tts_manager,
+        )
+        app.state.channels_repo = channels_repo
+        app.state.episodes_repo = episodes_repo
+        app.state.queue_repo = queue_repo
+        app.state.packager = packager
+        app.state.pipeline_engine = pipeline_engine
+        app.state.scheduler = scheduler
+        await scheduler.start()
 
         try:
             yield
         finally:
+            await scheduler.stop()
             await llm_provider.unload()
             tts_manager.unload_all()
             await db.close()
@@ -114,6 +168,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(narrator.router)
     app.include_router(video.router)
     app.include_router(report.router)
+    app.include_router(channels.router)
+    app.include_router(episodes.router)
+    app.include_router(intake.router)
+    app.include_router(queue.router)
+    app.include_router(analytics.router)
 
     if cfg.assets_dir.exists():
         app.mount("/brand-assets", StaticFiles(directory=str(cfg.assets_dir)), name="brand-assets")

@@ -533,3 +533,234 @@ export async function openProjectFolder(projectId: string): Promise<OpenFolderRe
     { method: "POST" },
   );
 }
+
+// ============================================================================
+// v2.0 Multi-Channel Factory API Client
+// ============================================================================
+
+import type {
+  Channel,
+  ChannelAsset,
+  ChannelAssetType,
+  Episode,
+  EpisodeStageRun,
+  FactoryAnalytics,
+  QueueState,
+} from "../types";
+
+export async function listChannels(includeArchived = false): Promise<Channel[]> {
+  const res = await request<{ channels: Channel[] }>(`/api/channels?include_archived=${includeArchived}`);
+  return res.channels;
+}
+
+export async function createChannel(payload: {
+  name: string;
+  description?: string;
+  export_preset?: string;
+  gate_policy?: string;
+}): Promise<Channel> {
+  return request<Channel>("/api/channels", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateChannel(channelId: string, payload: Record<string, unknown>): Promise<Channel> {
+  return request<Channel>(`/api/channels/${encodeURIComponent(channelId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteChannel(channelId: string): Promise<void> {
+  await request(`/api/channels/${encodeURIComponent(channelId)}`, { method: "DELETE" });
+}
+
+export async function cloneChannel(channelId: string, name?: string): Promise<Channel> {
+  const q = name ? `?name=${encodeURIComponent(name)}` : "";
+  return request<Channel>(`/api/channels/${encodeURIComponent(channelId)}/clone${q}`, { method: "POST" });
+}
+
+export async function pauseChannel(channelId: string): Promise<Channel> {
+  return request<Channel>(`/api/channels/${encodeURIComponent(channelId)}/pause`, { method: "POST" });
+}
+
+export async function resumeChannel(channelId: string): Promise<Channel> {
+  return request<Channel>(`/api/channels/${encodeURIComponent(channelId)}/resume`, { method: "POST" });
+}
+
+export async function listChannelAssets(channelId: string, assetType?: ChannelAssetType): Promise<ChannelAsset[]> {
+  const q = assetType ? `?asset_type=${encodeURIComponent(assetType)}` : "";
+  const res = await request<{ assets: ChannelAsset[] }>(`/api/channels/${encodeURIComponent(channelId)}/assets${q}`);
+  return res.assets;
+}
+
+export async function uploadChannelAsset(
+  channelId: string,
+  assetType: ChannelAssetType,
+  file: File,
+): Promise<ChannelAsset> {
+  const form = new FormData();
+  form.append("asset_type", assetType);
+  form.append("file", file, file.name);
+  const res = await fetch(`/api/channels/${encodeURIComponent(channelId)}/assets`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) {
+    throw new ApiError({ message_en: "Asset upload failed", message_vi: "Tải lên tài nguyên thất bại" }, res.status);
+  }
+  return (await res.json()) as ChannelAsset;
+}
+
+export async function deleteChannelAsset(channelId: string, assetId: string): Promise<void> {
+  await request(`/api/channels/${encodeURIComponent(channelId)}/assets/${encodeURIComponent(assetId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function listEpisodes(params?: {
+  channel_id?: string;
+  status?: string;
+  stage?: string;
+  search?: string;
+}): Promise<Episode[]> {
+  const qs = new URLSearchParams();
+  if (params?.channel_id) qs.set("channel_id", params.channel_id);
+  if (params?.status) qs.set("status", params.status);
+  if (params?.stage) qs.set("stage", params.stage);
+  if (params?.search) qs.set("search", params.search);
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  const res = await request<{ episodes: Episode[] }>(`/api/episodes${query}`);
+  return res.episodes;
+}
+
+export async function createEpisode(payload: {
+  channel_id: string;
+  title: string;
+  prompt_text?: string;
+  story_text?: string;
+  story_source?: "ai" | "paste";
+  target_words?: number;
+  intro_text?: string;
+  priority?: number;
+  auto_enqueue?: boolean;
+}): Promise<Episode> {
+  return request<Episode>("/api/episodes", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getEpisode(episodeId: string): Promise<Episode> {
+  return request<Episode>(`/api/episodes/${encodeURIComponent(episodeId)}`);
+}
+
+export async function updateEpisode(episodeId: string, payload: Record<string, unknown>): Promise<Episode> {
+  return request<Episode>(`/api/episodes/${encodeURIComponent(episodeId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteEpisode(episodeId: string): Promise<void> {
+  await request(`/api/episodes/${encodeURIComponent(episodeId)}`, { method: "DELETE" });
+}
+
+export async function enqueueEpisode(episodeId: string, stageName?: string): Promise<{ episode: Episode }> {
+  const q = stageName ? `?stage_name=${encodeURIComponent(stageName)}` : "";
+  return request(`/api/episodes/${encodeURIComponent(episodeId)}/enqueue${q}`, { method: "POST" });
+}
+
+export async function approveEpisode(episodeId: string, note = ""): Promise<{ episode: Episode }> {
+  return request(`/api/episodes/${encodeURIComponent(episodeId)}/approve`, {
+    method: "POST",
+    body: JSON.stringify({ note }),
+  });
+}
+
+export async function rejectEpisode(episodeId: string, note = ""): Promise<Episode> {
+  return request<Episode>(`/api/episodes/${encodeURIComponent(episodeId)}/reject`, {
+    method: "POST",
+    body: JSON.stringify({ note }),
+  });
+}
+
+export async function retryEpisode(episodeId: string, stageName?: string): Promise<{ episode: Episode }> {
+  return request(`/api/episodes/${encodeURIComponent(episodeId)}/retry`, {
+    method: "POST",
+    body: JSON.stringify(stageName ? { stage_name: stageName } : {}),
+  });
+}
+
+export async function cancelEpisode(episodeId: string): Promise<{ episode: Episode }> {
+  return request(`/api/episodes/${encodeURIComponent(episodeId)}/cancel`, { method: "POST" });
+}
+
+export async function listEpisodeRuns(episodeId: string): Promise<EpisodeStageRun[]> {
+  const res = await request<{ runs: EpisodeStageRun[] }>(`/api/episodes/${encodeURIComponent(episodeId)}/runs`);
+  return res.runs;
+}
+
+export async function openEpisodeFolder(episodeId: string): Promise<OpenFolderResponse> {
+  return request<OpenFolderResponse>(`/api/episodes/${encodeURIComponent(episodeId)}/open-folder`, {
+    method: "POST",
+  });
+}
+
+export async function importCsvBatch(payload: {
+  channel_id: string;
+  batch_name: string;
+  csv_text: string;
+  auto_enqueue: boolean;
+}): Promise<{ batch: Record<string, unknown>; episodes: Episode[] }> {
+  const form = new FormData();
+  form.append("channel_id", payload.channel_id);
+  form.append("batch_name", payload.batch_name);
+  form.append("csv_text", payload.csv_text);
+  form.append("auto_enqueue", String(payload.auto_enqueue));
+  const res = await fetch("/api/intake/csv", { method: "POST", body: form });
+  if (!res.ok) {
+    let err: Partial<ErrorPayload> = {};
+    try {
+      err = (await res.json()) as Partial<ErrorPayload>;
+    } catch {
+      err = { message_en: "CSV import failed", message_vi: "Nhập CSV thất bại" };
+    }
+    throw new ApiError(err, res.status);
+  }
+  return (await res.json()) as { batch: Record<string, unknown>; episodes: Episode[] };
+}
+
+export async function planAiSeries(payload: {
+  channel_id: string;
+  premise: string;
+  num_episodes: number;
+  target_words?: number;
+  auto_enqueue: boolean;
+}): Promise<{ batch_id: string; episodes: Episode[]; used_llm: boolean }> {
+  return request("/api/intake/series-plan", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getQueueState(): Promise<QueueState> {
+  return request<QueueState>("/api/queue");
+}
+
+export async function pauseQueue(): Promise<QueueState> {
+  return request<QueueState>("/api/queue/pause", { method: "POST" });
+}
+
+export async function resumeQueue(): Promise<QueueState> {
+  return request<QueueState>("/api/queue/resume", { method: "POST" });
+}
+
+export async function retryQueueJob(jobId: string): Promise<void> {
+  await request(`/api/queue/jobs/${encodeURIComponent(jobId)}/retry`, { method: "POST" });
+}
+
+export async function getFactoryAnalytics(): Promise<FactoryAnalytics> {
+  return request<FactoryAnalytics>("/api/analytics/summary");
+}

@@ -50,3 +50,33 @@ class LocalStorageService:
         tmp = self.project_dir(project_id) / "tmp"
         if tmp.exists():
             shutil.rmtree(tmp, ignore_errors=True)
+
+    # --- v2.0 Factory storage helpers ---
+
+    def channel_dir(self, channel_id: str) -> Path:
+        safe_id = Path(channel_id).name
+        path = self.outputs_dir / "_channels" / safe_id
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def channel_assets_dir(self, channel_id: str) -> Path:
+        path = self.channel_dir(channel_id) / "assets"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def episode_dir(self, episode_id: str) -> Path:
+        """Alias of project_dir so migrated projects reuse existing artifacts without copying."""
+        return self.ensure_project_dir(episode_id)
+
+    def episode_delivery_dir(
+        self,
+        channel_slug: str,
+        episode_id: str,
+        custom_dir: str | Path | None = None,
+    ) -> Path:
+        safe_slug = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in (channel_slug or "channel")).strip("-") or "channel"
+        safe_ep = Path(episode_id).name
+        base = Path(custom_dir) if custom_dir else (self.outputs_dir / "_deliveries")
+        path = base / safe_slug / safe_ep
+        path.mkdir(parents=True, exist_ok=True)
+        return path

@@ -1,176 +1,157 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiError,
-  createProject,
-  deleteProject,
-  getProject,
-  listProjects,
-  updateProject,
+  getQueueState,
+  listChannels,
+  listEpisodes,
+  pauseQueue,
+  resumeQueue,
 } from "./api/client";
+import { BatchIntakeModal } from "./components/BatchIntakeModal";
+import { EpisodeInspectorDrawer } from "./components/EpisodeInspectorDrawer";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { TopNavBar } from "./components/TopNavBar";
+import { TopNavBar, type FactoryTab } from "./components/TopNavBar";
 import { I18nProvider, useI18n } from "./i18n/I18nContext";
-import { ProjectsDashboard } from "./pages/ProjectsDashboard";
-import { ProjectWizard } from "./pages/ProjectWizard";
-import type { Project, ProjectUpdatePayload } from "./types";
+import { ChannelStudio } from "./pages/ChannelStudio";
+import { FactoryAnalytics } from "./pages/FactoryAnalytics";
+import { FactoryBoard } from "./pages/FactoryBoard";
+import type { Channel, Episode, QueueState } from "./types";
 
-const ACTIVE_PROJECT_KEY = "looptalr_active_project_id";
-
-function AppShell() {
+function FactoryShell() {
   const { t } = useI18n();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [activeProject, setActiveProject] = useState<Project | null>(null);
+  const [activeTab, setActiveTab] = useState<FactoryTab>("board");
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [selectedChannelId, setSelectedChannelId] = useState<string>("");
+  const [episodes, setEpisodes] = useState<Episode[]>([]);
+  const [queueState, setQueueState] = useState<QueueState | null>(null);
+  const [search, setSearch] = useState("");
+  const [inspectedEpisode, setInspectedEpisode] = useState<Episode | null>(null);
+  const [intakeOpen, setIntakeOpen] = useState(false);
+  const [intakeMode, setIntakeMode] = useState<"single" | "csv" | "series">("single");
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
 
-  const loadDashboard = useCallback(async (tryResume: boolean) => {
-    setLoading(true);
+  const refreshAll = useCallback(async () => {
     try {
-      const items = await listProjects();
-      setProjects(items);
-      if (tryResume) {
-        const savedId = localStorage.getItem(ACTIVE_PROJECT_KEY);
-        if (savedId) {
-          const match = items.find((p) => p.id === savedId);
-          if (match) {
-            const full = await getProject(match.id);
-            setActiveProject(full);
-          } else {
-            localStorage.removeItem(ACTIVE_PROJECT_KEY);
-          }
-        }
-      }
+      const [chs, eps, qs] = await Promise.all([
+        listChannels(),
+        listEpisodes(selectedChannelId ? { channel_id: selectedChannelId } : undefined),
+        getQueueState(),
+      ]);
+      setChannels(chs);
+      setEpisodes(eps);
+      setQueueState(qs);
+      setInspectedEpisode((prev) => (prev ? eps.find((e) => e.id === prev.id) || prev : null));
     } catch (err) {
       setError(err instanceof ApiError ? err : String(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedChannelId]);
 
   useEffect(() => {
-    loadDashboard(true);
-  }, [loadDashboard]);
+    refreshAll();
+  }, [refreshAll]);
 
-  const handleCreateProject = async () => {
-    setError(null);
-    try {
-      const created = await createProject(t("app.untitledStory"), "ai");
-      localStorage.setItem(ACTIVE_PROJECT_KEY, created.id);
-      setProjects((prev) => [created, ...prev]);
-      setActiveProject(created);
-    } catch (err) {
-      setError(err instanceof ApiError ? err : String(err));
-    }
-  };
-
-  const handleOpenProject = async (project: Project) => {
-    setError(null);
-    try {
-      let full = await getProject(project.id);
-      if (full.status === "completed" && full.current_step < 5) {
-        full = await updateProject(full.id, { current_step: 5 });
+  useEffect(() => {
+    const es = new EventSource("/api/queue/events");
+    es.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data) as { event?: string; state?: QueueState };
+        if (msg.state) {
+          setQueueState(msg.state);
+        }
+        if (msg.event && msg.event !== "snapshot") {
+          listEpisodes(selectedChannelId ? { channel_id: selectedChannelId } : undefined)
+            .then(setEpisodes)
+            .catch(() => {});
+        }
+      } catch {
+        // ignore keepalive parse errors
       }
-      localStorage.setItem(ACTIVE_PROJECT_KEY, full.id);
-      setActiveProject(full);
-    } catch (err) {
-      setError(err instanceof ApiError ? err : String(err));
-    }
-  };
+    };
+    return () => es.close();
+  }, [selectedChannelId]);
 
-  const handleGoDashboard = async () => {
-    localStorage.removeItem(ACTIVE_PROJECT_KEY);
-    setActiveProject(null);
-    await loadDashboard(false);
-  };
-
-  const handleUpdateActiveProject = async (payload: ProjectUpdatePayload) => {
-    if (!activeProject) return;
-    setSaving(true);
-    setError(null);
+  const handleToggleQueuePause = async () => {
+    if (!queueState) return;
     try {
-      const updated = await updateProject(activeProject.id, payload);
-      setActiveProject(updated);
-      setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    } catch (err) {
-      setError(err instanceof ApiError ? err : String(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleProjectSynced = (updated: Project) => {
-    setActiveProject(updated);
-    setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-  };
-
-  const handleRenameProject = async (projectId: string, newTitle: string) => {
-    setError(null);
-    try {
-      const updated = await updateProject(projectId, { title: newTitle });
-      setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    } catch (err) {
-      setError(err instanceof ApiError ? err : String(err));
-    }
-  };
-
-  const handleDeleteProject = async (projectId: string) => {
-    setError(null);
-    try {
-      await deleteProject(projectId);
-      setProjects((prev) => prev.filter((p) => p.id !== projectId));
-      if (activeProject?.id === projectId) {
-        localStorage.removeItem(ACTIVE_PROJECT_KEY);
-        setActiveProject(null);
-      }
+      const next = queueState.paused ? await resumeQueue() : await pauseQueue();
+      setQueueState(next);
     } catch (err) {
       setError(err instanceof ApiError ? err : String(err));
     }
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-ink flex flex-col">
+    <div className="min-h-screen flex flex-col bg-canvas text-ink">
       <TopNavBar
-        mode={activeProject ? "wizard" : "dashboard"}
-        saving={saving}
-        onGoDashboard={handleGoDashboard}
-        onNewProject={handleCreateProject}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        channels={channels}
+        selectedChannelId={selectedChannelId}
+        onSelectChannel={setSelectedChannelId}
+        queueState={queueState}
+        onToggleQueuePause={handleToggleQueuePause}
       />
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 py-8 space-y-6">
-        <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+        {error && <ErrorBanner error={error} onDismiss={() => setError(null)} />}
 
-        {activeProject ? (
-          <ProjectWizard
-            project={activeProject}
-            onUpdateProject={handleUpdateActiveProject}
-            onProjectSynced={handleProjectSynced}
-            onError={setError}
-            onGoDashboard={handleGoDashboard}
-            onCreateProject={handleCreateProject}
+        {loading ? (
+          <div className="bg-card border border-warm-border rounded-2xl p-12 text-center text-ink-muted font-bold">
+            {t("factory.loadingFactory")}
+          </div>
+        ) : activeTab === "board" ? (
+          <FactoryBoard
+            episodes={episodes}
+            search={search}
+            onSearchChange={setSearch}
+            onOpenEpisode={setInspectedEpisode}
+            onOpenIntake={(mode) => {
+              setIntakeMode(mode);
+              setIntakeOpen(true);
+            }}
+            onRefresh={refreshAll}
           />
+        ) : activeTab === "channels" ? (
+          <ChannelStudio channels={channels} onChannelsChanged={refreshAll} />
         ) : (
-          <ProjectsDashboard
-            projects={projects}
-            loading={loading}
-            onCreateProject={handleCreateProject}
-            onOpenProject={handleOpenProject}
-            onRenameProject={handleRenameProject}
-            onDeleteProject={handleDeleteProject}
-          />
+          <FactoryAnalytics />
         )}
       </main>
+
+      <EpisodeInspectorDrawer
+        episode={inspectedEpisode}
+        onClose={() => setInspectedEpisode(null)}
+        onUpdated={(updated) => {
+          setInspectedEpisode(updated);
+          setEpisodes((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+        }}
+        onDeleted={(epId) => {
+          setEpisodes((prev) => prev.filter((e) => e.id !== epId));
+        }}
+      />
+
+      <BatchIntakeModal
+        open={intakeOpen}
+        channels={channels}
+        defaultChannelId={selectedChannelId}
+        initialMode={intakeMode}
+        onClose={() => setIntakeOpen(false)}
+        onCreated={refreshAll}
+      />
     </div>
   );
 }
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <I18nProvider>
-        <AppShell />
-      </I18nProvider>
-    </ErrorBoundary>
+    <I18nProvider>
+      <ErrorBoundary>
+        <FactoryShell />
+      </ErrorBoundary>
+    </I18nProvider>
   );
 }

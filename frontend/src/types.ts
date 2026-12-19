@@ -404,3 +404,169 @@ export interface OpenFolderResponse {
   folder_path: string;
   platform: string;
 }
+
+// ============================================================================
+// v2.0 Multi-Channel Automated Factory Types
+// ============================================================================
+
+export type GatePolicy = "full_auto" | "review_after_story" | "review_before_render" | "review_before_publish";
+export type AssetRotationMode = "fixed" | "round_robin" | "random";
+export type ChannelAssetType = "bg_video" | "bgm" | "thumbnail_template" | "sticker_image" | "sticker_gif";
+export type EpisodeStatus = "backlog" | "queued" | "running" | "awaiting_approval" | "completed" | "failed" | "cancelled";
+export type PipelineStage = "intake" | "story" | "narrator" | "render" | "package" | "done";
+export type ResourceType = "llm" | "tts" | "ffmpeg" | "io";
+
+export interface StoryProfile {
+  genre_mode: string;
+  narrative_pov: "third_person" | "first_person";
+  tone: string;
+  target_words: number;
+  prompt_template: string;
+  intro_template: string;
+}
+
+export interface VoiceProfile {
+  tts_engine: string;
+  tts_voice: string;
+  tts_speed: number;
+  tts_options: Record<string, unknown>;
+}
+
+export interface ChannelAsset {
+  id: string;
+  channel_id: string;
+  asset_type: ChannelAssetType;
+  filename: string;
+  file_url: string;
+  metadata: Record<string, unknown>;
+  use_count: number;
+  created_at: string;
+}
+
+export interface Channel {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  status: "active" | "archived";
+  story_profile: Partial<StoryProfile>;
+  voice_profile: Partial<VoiceProfile>;
+  video_template: Partial<VideoTemplateConfig>;
+  export_preset: ExportPreset;
+  gate_policy: GatePolicy;
+  asset_rotation_mode: AssetRotationMode;
+  schedule_cron: string;
+  delivery_dir: string;
+  max_retries: number;
+  is_paused: boolean;
+  asset_counts: Record<string, number>;
+  episode_counts: Record<string, number>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EpisodeStageRun {
+  id: number;
+  episode_id: string;
+  stage_name: string;
+  attempt: number;
+  status: string;
+  trace_id: string;
+  started_at: string;
+  ended_at: string | null;
+  duration_ms: number;
+  metrics: Record<string, unknown>;
+  error: Record<string, unknown> | null;
+}
+
+export interface Episode {
+  id: string;
+  channel_id: string;
+  channel_name: string;
+  batch_id: string | null;
+  series_index: number | null;
+  title: string;
+  status: EpisodeStatus;
+  current_stage: PipelineStage;
+  approval_gate: string | null;
+  priority: number;
+  story_source: StorySource;
+  prompt_text: string;
+  story_text: string;
+  word_count: number;
+  target_words: number;
+  llm_model: string | null;
+  prompt_tokens: number;
+  completion_tokens: number;
+  tts_engine: string | null;
+  tts_voice: string | null;
+  tts_speed: number;
+  tts_options: Record<string, unknown>;
+  audio_path: string | null;
+  audio_url: string | null;
+  audio_duration_sec: number | null;
+  intro_text: string;
+  intro_audio_path: string | null;
+  intro_audio_duration_sec: number | null;
+  bgm_audio_path: string | null;
+  thumbnail_path: string | null;
+  output_thumbnail_path: string | null;
+  thumbnail_url: string | null;
+  video_template: Partial<VideoTemplateConfig>;
+  bg_video_path: string | null;
+  export_preset: ExportPreset;
+  output_video_path: string | null;
+  output_video_url: string | null;
+  seo_metadata: Record<string, unknown>;
+  delivery_path: string | null;
+  error_summary: string | null;
+  last_trace_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PipelineJob {
+  id: string;
+  episode_id: string;
+  episode_title: string;
+  channel_id: string;
+  channel_name: string;
+  stage_name: string;
+  resource_type: ResourceType;
+  priority: number;
+  status: string;
+  attempts: number;
+  max_attempts: number;
+  scheduled_for: string | null;
+  trace_id: string;
+  error: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QueueState {
+  paused: boolean;
+  active_resource: string | null;
+  active_job: PipelineJob | null;
+  counts: Record<string, number>;
+  jobs: PipelineJob[];
+}
+
+export interface FactoryAnalytics {
+  totals_by_status: Record<string, number>;
+  total_episodes: number;
+  total_channels: number;
+  total_prompt_tokens: number;
+  total_completion_tokens: number;
+  avg_stage_duration_ms: Record<string, number>;
+  channel_breakdown: Array<{
+    channel_id: string;
+    channel_name: string;
+    gate_policy: GatePolicy;
+    total_episodes: number;
+    completed_episodes: number;
+    awaiting_approval: number;
+    failed_episodes: number;
+  }>;
+  dlq_jobs: PipelineJob[];
+}
